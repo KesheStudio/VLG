@@ -1,11 +1,5 @@
 ﻿#requires -Version 5.1
-<#
-  VLG 一键开发脚本（桌面端 / 安卓端）
-    .\dev.ps1                    交互式选择
-    .\dev.ps1 desktop            桌面端开发
-    .\dev.ps1 android [设备]      安卓端开发（可选）
-  与 dev.bat / dev.sh 行为一致
-#>
+
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][string]$Target = '',
@@ -16,7 +10,6 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 try { $Host.UI.RawUI.WindowTitle = 'VLG 一键开发' } catch { }
-
 $Root = Split-Path -Parent $PSScriptRoot
 $script:Code = 0
 $script:Mode = ''
@@ -26,7 +19,6 @@ function Write-Step([string]$Text) {
     Write-Host ''
     Write-Host $Text -ForegroundColor Cyan
 }
-
 function Write-Err([string]$Text) {
     Write-Host $Text -ForegroundColor Red
 }
@@ -41,7 +33,6 @@ function Show-Usage {
     Write-Host '两种模式都会先编译打包器并执行 make pack（生成新密钥、加密资源、同步模板），再启动 Tauri。'
     Write-Host '等价实现：dev.bat（CMD）、dev.sh（Git Bash / Linux / macOS）。'
 }
-
 function Test-CommandExists([string]$Name) {
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
@@ -159,13 +150,9 @@ function Test-AndroidEnvironment {
     return @{ Ok = $true; Sdk = $sdk; Adb = $adb }
 }
 
-# ---------- 解析参数 ----------
-
 if ($Target -eq '') {
     $script:Interactive = $true
-    Write-Host '============================================================'
     Write-Host '  VLG 一键开发'
-    Write-Host '============================================================'
     Write-Host '  1) 桌面端开发（Windows 窗口，默认）'
     Write-Host '  2) 安卓端开发（可选，需要已启动的模拟器或已连接手机）'
     Write-Host ''
@@ -200,8 +187,6 @@ if ($script:Mode -eq 'desktop') { Write-Host '本次任务：桌面端开发' } 
 Write-Host "项目目录：$Root"
 Write-Host '说明：脚本会依次编译资源打包器、重新加密资源、再启动开发模式。'
 
-# ---------- 环境检查 ----------
-
 Write-Step '[检查] 基础环境：make / npm / cargo'
 if (-not (Test-CommonEnvironment)) { $script:Code = 1 }
 
@@ -210,8 +195,6 @@ if ($script:Code -eq 0 -and $script:Mode -eq 'android') {
     $android = Test-AndroidEnvironment
     if (-not $android.Ok) { $script:Code = 1 }
 }
-
-# ---------- 1/3 编译打包器 ----------
 
 if ($script:Code -eq 0) {
     Write-Step '[1/3] 编译资源打包器（bin\resEncryption）...'
@@ -231,8 +214,6 @@ if ($script:Code -eq 0) {
     }
 }
 
-# ---------- 2/3 打包资源 ----------
-
 if ($script:Code -eq 0) {
     Write-Step '[2/3] 打包资源并同步模板（每次都会生成新密钥）...'
     Push-Location (Join-Path $Root 'bin\resEncryption')
@@ -248,8 +229,6 @@ if ($script:Code -eq 0) {
         Pop-Location
     }
 }
-
-# ---------- 3/3 启动 ----------
 
 if ($script:Code -eq 0) {
     Push-Location $Root

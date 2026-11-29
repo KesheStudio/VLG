@@ -1,9 +1,5 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-rem cmd parses batch files with the console code page active at startup.
-rem If it is not 65001, the UTF-8 Chinese text below would be misparsed
-rem (lines get split and executed as commands), so relaunch once in a
-rem child cmd whose code page is 65001 before the Chinese body is read.
 for /f "tokens=2 delims=:." %%A in ('chcp.com') do set "VLG_CP=%%A"
 if not "%VLG_CP: =%"=="65001" (
     if not defined VLG_BAT_RELAUNCH (
@@ -15,15 +11,6 @@ if not "%VLG_CP: =%"=="65001" (
 )
 chcp 65001 >nul
 title VLG 一键开发
-
-rem ============================================================
-rem  VLG 一键开发脚本（桌面端 / 安卓端）
-rem    dev.bat                    交互式选择（双击即可）
-rem    dev.bat desktop            桌面端开发
-rem    dev.bat android [设备]      安卓端开发（可选）
-rem  与 dev.ps1 / dev.sh 行为一致
-rem ============================================================
-
 set "ROOT=%~dp0.."
 for %%I in ("%ROOT%") do set "ROOT=%%~fI"
 set "MODE="
@@ -41,9 +28,7 @@ echo.
 goto :usage
 
 :menu
-echo ============================================================
 echo   VLG 一键开发
-echo ============================================================
 echo   1^) 桌面端开发（Windows 窗口，默认）
 echo   2^) 安卓端开发（可选，需要已启动的模拟器或已连接手机）
 echo.
@@ -65,18 +50,15 @@ echo.
 if /I "%MODE%"=="desktop" ( echo 本次任务：桌面端开发 ) else ( echo 本次任务：安卓端开发 )
 echo 项目目录：%ROOT%
 echo 说明：脚本会依次编译资源打包器、重新加密资源、再启动开发模式。
-
 echo.
 echo [检查] 基础环境：make / npm / cargo
 call :check_common
 if errorlevel 1 ( set "CODE=1" & goto :done )
-
 if /I "%MODE%"=="android" (
     echo [检查] 安卓环境：SDK / NDK / JDK / 设备 / 符号链接
     call :check_android
     if errorlevel 1 ( set "CODE=1" & goto :done )
 )
-
 echo.
 echo [1/3] 编译资源打包器（bin\resEncryption）...
 pushd "%ROOT%\bin\resEncryption"
@@ -91,7 +73,6 @@ if errorlevel 1 (
     set "CODE=1"
     goto :done
 )
-
 echo.
 echo [2/3] 打包资源并同步模板（每次都会生成新密钥）...
 call make pack

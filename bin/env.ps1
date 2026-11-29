@@ -1,5 +1,4 @@
-﻿# chcp 65001
-chcp 65001 2>$null
+﻿chcp 65001 2>$null
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -10,8 +9,6 @@ function Need-Cmd {
         exit 1
     }
 }
-
-# 检查命令是否存在
 Need-Cmd node
 Need-Cmd npm
 Need-Cmd rustc
@@ -22,7 +19,6 @@ Need-Cmd gcc
 Need-Cmd g++
 Need-Cmd pkg-config
 
-# 验证版本
 node --version
 if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] node 执行失败" -ForegroundColor Red; exit $LASTEXITCODE }
 
@@ -52,7 +48,6 @@ if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] pkg-config 执行失败" -Foregro
 
 Write-Host "环境检查通过，所有必需依赖已安装"
 
-# 可选工具提示
 if (Get-Command code -ErrorAction SilentlyContinue) {
     Write-Host "Visual Studio Code 已安装（可选）"
 } else {

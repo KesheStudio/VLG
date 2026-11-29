@@ -1,11 +1,3 @@
-#!/usr/bin/env bash
-# ============================================================
-#  VLG 一键开发脚本（桌面端 / 安卓端）
-#    bash bin/dev.sh                交互式选择
-#    bash bin/dev.sh desktop        桌面端开发
-#    bash bin/dev.sh android [设备]  安卓端开发（可选）
-#  与 dev.bat / dev.ps1 行为一致
-# ============================================================
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,14 +32,10 @@ to_path() {
     fi
 }
 
-# ---------- 解析参数 ----------
-
 case "${1:-}" in
     "")
         INTERACTIVE=1
-        say "============================================================"
         say "  VLG 一键开发"
-        say "============================================================"
         say "  1) 桌面端开发（Windows 窗口，默认）"
         say "  2) 安卓端开发（可选，需要已启动的模拟器或已连接手机）"
         read -r -p "请输入序号后回车（直接回车 = 1）：" choice
@@ -87,8 +75,6 @@ say ""
 if [ "$MODE" = "desktop" ]; then say "本次任务：桌面端开发"; else say "本次任务：安卓端开发"; fi
 say "项目目录：$ROOT"
 say "说明：脚本会依次编译资源打包器、重新加密资源、再启动开发模式。"
-
-# ---------- 环境检查 ----------
 
 step "[检查] 基础环境：make / npm / cargo"
 if ! command -v make >/dev/null 2>&1; then
@@ -196,8 +182,6 @@ if [ "$MODE" = "android" ]; then
     fi
 fi
 
-# ---------- 1/3 编译打包器 ----------
-
 step "[1/3] 编译资源打包器（bin/resEncryption）..."
 ( cd "$ROOT/bin/resEncryption" && make crypto )
 CODE=$?
@@ -210,8 +194,6 @@ if [ "$CODE" -ne 0 ]; then
     exit 1
 fi
 
-# ---------- 2/3 打包资源 ----------
-
 step "[2/3] 打包资源并同步模板（每次都会生成新密钥）..."
 ( cd "$ROOT/bin/resEncryption" && make pack )
 CODE=$?
@@ -221,8 +203,6 @@ if [ "$CODE" -ne 0 ]; then
     say "  详细排查见 bin/resEncryption/README.md 的“常见问题”一节。"
     exit 1
 fi
-
-# ---------- 3/3 启动 ----------
 
 if [ "$MODE" = "desktop" ]; then
     step "[3/3] 启动桌面端开发模式（Vite 端口 6085）..."

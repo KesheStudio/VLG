@@ -1,12 +1,3 @@
-#!/usr/bin/env bash
-# ============================================================
-#  VLG 一键构建脚本（桌面端安装包 / 安卓端 APK）
-#    bash bin/build.sh                交互式选择
-#    bash bin/build.sh desktop        桌面端构建
-#    bash bin/build.sh android [ABI]  安卓端构建（可选，默认 aarch64）
-#    ABI: aarch64 | armv7 | i686 | x86_64
-#  与 build.bat / build.ps1 行为一致
-# ============================================================
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,14 +51,10 @@ to_path() {
     fi
 }
 
-# ---------- 解析参数 ----------
-
 case "${1:-}" in
     "")
         INTERACTIVE=1
-        say "============================================================"
         say "  VLG 一键构建"
-        say "============================================================"
         say "  1) 桌面端安装包（Windows，默认）"
         say "  2) 安卓端 APK（可选，需要 Android SDK）"
         read -r -p "请输入序号后回车（直接回车 = 1）：" choice
@@ -124,8 +111,6 @@ fi
 say "项目目录：$ROOT"
 say "说明：脚本会先编译打包器、重新加密资源并同步模板，再调用 Tauri 构建。"
 
-# ---------- 环境检查 ----------
-
 step "[检查] 基础环境：make / npm / cargo"
 if ! command -v make >/dev/null 2>&1; then
     err "[ERROR] 未找到 make。"
@@ -174,14 +159,12 @@ if [ "$MODE" = "android" ]; then
         say "  请安装 Android Studio，或设置 ANDROID_HOME 指向 SDK 目录（通常为 %LOCALAPPDATA%\\Android\\Sdk）。"
         exit 1
     fi
-
     if [ ! -d "$SDK/ndk/27.2.12479018" ]; then
         err "[ERROR] 未找到 NDK 27.2.12479018：$SDK/ndk/27.2.12479018"
         say "  打开 Android Studio → SDK Manager → SDK Tools，勾选 “NDK (Side by side)”"
         say "  并确保安装的是 27.2.12479018 这个版本。"
         exit 1
     fi
-
     if [ -n "${JAVA_HOME:-}" ]; then
         if [ ! -x "$(to_path "$JAVA_HOME")/bin/java" ] && [ ! -x "$(to_path "$JAVA_HOME")/bin/java.exe" ]; then
             err "[ERROR] JAVA_HOME 指向的目录下没有 bin/java：$JAVA_HOME"
@@ -192,7 +175,6 @@ if [ "$MODE" = "android" ]; then
         err "[ERROR] 未找到 java。请安装 JDK 21，并设置 JAVA_HOME 环境变量后重开终端。"
         exit 1
     fi
-
     if symlink_ok; then
         say "  符号链接权限：正常"
     else
@@ -202,8 +184,6 @@ if [ "$MODE" = "android" ]; then
         say "  请按 README 第 9.3 节的替代流程处理，或改用“以管理员身份运行”的终端重试本脚本。"
     fi
 fi
-
-# ---------- 1/3 编译打包器 ----------
 
 step "[1/3] 编译资源打包器（bin/resEncryption）..."
 ( cd "$ROOT/bin/resEncryption" && make crypto )
@@ -217,8 +197,6 @@ if [ "$CODE" -ne 0 ]; then
     exit 1
 fi
 
-# ---------- 2/3 打包资源 ----------
-
 step "[2/3] 打包资源并同步模板（每次都会生成新密钥）..."
 ( cd "$ROOT/bin/resEncryption" && make pack )
 CODE=$?
@@ -228,8 +206,6 @@ if [ "$CODE" -ne 0 ]; then
     say "  详细排查见 bin/resEncryption/README.md 的“常见问题”一节。"
     exit 1
 fi
-
-# ---------- 3/3 构建 ----------
 
 if [ "$MODE" = "desktop" ]; then
     step "[3/3] 构建桌面端安装包（首次构建可能较慢）..."

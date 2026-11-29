@@ -1,44 +1,31 @@
 ﻿#requires -Version 5.1
-<#
-  VLG 一键构建脚本（桌面端安装包 / 安卓端 APK）
-    .\build.ps1                    交互式选择
-    .\build.ps1 desktop            桌面端构建
-    .\build.ps1 android [ABI]      安卓端构建（可选，默认 aarch64）
-    ABI: aarch64 | armv7 | i686 | x86_64
-  与 build.bat / build.sh 行为一致
-#>
+
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)][string]$Target = '',
     [Parameter(Position = 1)][string]$Abi = 'aarch64'
 )
-
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 try { $Host.UI.RawUI.WindowTitle = 'VLG 一键构建' } catch { }
-
 $Root = Split-Path -Parent $PSScriptRoot
 $script:Code = 0
 $script:Mode = ''
 $script:Interactive = $false
-
 $AbiMap = @{
     'aarch64' = @{ Dir = 'arm64-v8a'; Triple = 'aarch64-linux-android' }
     'armv7'   = @{ Dir = 'armeabi-v7a'; Triple = 'armv7-linux-androideabi' }
     'i686'    = @{ Dir = 'x86'; Triple = 'i686-linux-android' }
     'x86_64'  = @{ Dir = 'x86_64'; Triple = 'x86_64-linux-android' }
 }
-
 function Write-Step([string]$Text) {
     Write-Host ''
     Write-Host $Text -ForegroundColor Cyan
 }
-
 function Write-Err([string]$Text) {
     Write-Host $Text -ForegroundColor Red
 }
-
 function Show-Usage {
     Write-Host '用法：'
     Write-Host '  .\build.ps1                    打开交互菜单'
@@ -49,18 +36,15 @@ function Show-Usage {
     Write-Host '两种模式都会先编译打包器并执行 make pack（生成新密钥、加密资源、同步模板），再调用 Tauri 构建。'
     Write-Host '等价实现：build.bat（CMD）、build.sh（Git Bash / Linux / macOS）。'
 }
-
 function Test-CommandExists([string]$Name) {
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
-
 function Read-Line([string]$Prompt) {
     Write-Host $Prompt -NoNewline
     $value = [Console]::ReadLine()
     if ($null -eq $value) { $value = '' }
     return $value
 }
-
 function Resolve-AndroidSdk {
     if ($env:ANDROID_HOME) { return $env:ANDROID_HOME }
     if ($env:ANDROID_SDK_ROOT) { return $env:ANDROID_SDK_ROOT }
@@ -68,7 +52,6 @@ function Resolve-AndroidSdk {
     if (Test-Path $default) { return $default }
     return ''
 }
-
 function Test-SymlinkPermission {
     $probe = Join-Path $env:TEMP ('vlg-link-test-' + [guid]::NewGuid())
     try {
@@ -79,7 +62,6 @@ function Test-SymlinkPermission {
         return $false
     }
 }
-
 function Test-CommonEnvironment {
     if (-not (Test-CommandExists 'make')) {
         Write-Err '[ERROR] 未找到 make。'
@@ -99,7 +81,6 @@ function Test-CommonEnvironment {
     Write-Host '  OK'
     return $true
 }
-
 function Test-AndroidEnvironment {
     $sdk = Resolve-AndroidSdk
     if (-not $sdk) {
@@ -107,7 +88,6 @@ function Test-AndroidEnvironment {
         Write-Host '  请安装 Android Studio，或设置 ANDROID_HOME 指向 SDK 目录（通常为 %LOCALAPPDATA%\Android\Sdk）。'
         return @{ Ok = $false; Sdk = '' }
     }
-
     $ndk = Join-Path $sdk 'ndk\27.2.12479018'
     if (-not (Test-Path $ndk)) {
         Write-Err "[ERROR] 未找到 NDK 27.2.12479018：$ndk"
@@ -115,7 +95,6 @@ function Test-AndroidEnvironment {
         Write-Host '  并确保安装的是 27.2.12479018 这个版本。'
         return @{ Ok = $false; Sdk = $sdk }
     }
-
     if ($env:JAVA_HOME) {
         if (-not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
             Write-Err "[ERROR] JAVA_HOME 指向的目录下没有 bin\java.exe：$env:JAVA_HOME"
@@ -126,7 +105,6 @@ function Test-AndroidEnvironment {
         Write-Err '[ERROR] 未找到 java。请安装 JDK 21，并设置 JAVA_HOME 环境变量后重开终端。'
         return @{ Ok = $false; Sdk = $sdk }
     }
-
     if (Test-SymlinkPermission) {
         Write-Host '  符号链接权限：正常'
     } else {
@@ -135,17 +113,12 @@ function Test-AndroidEnvironment {
         Write-Host '  若构建最终报 “Creation symbolic link is not allowed” 或 “Failed to create a symbolic link … 拒绝访问”，'
         Write-Host '  请按 README 第 9.3 节的替代流程处理，或改用“以管理员身份运行”的 PowerShell 重试本脚本。'
     }
-
     return @{ Ok = $true; Sdk = $sdk }
 }
 
-# ---------- 解析参数 ----------
-
 if ($Target -eq '') {
     $script:Interactive = $true
-    Write-Host '============================================================'
     Write-Host '  VLG 一键构建'
-    Write-Host '============================================================'
     Write-Host '  1) 桌面端安装包（Windows，默认）'
     Write-Host '  2) 安卓端 APK（可选，需要 Android SDK）'
     Write-Host ''
@@ -199,8 +172,6 @@ if ($script:Mode -eq 'desktop') {
 Write-Host "项目目录：$Root"
 Write-Host '说明：脚本会先编译打包器、重新加密资源并同步模板，再调用 Tauri 构建。'
 
-# ---------- 环境检查 ----------
-
 Write-Step '[检查] 基础环境：make / npm / cargo'
 if (-not (Test-CommonEnvironment)) { $script:Code = 1 }
 
@@ -209,8 +180,6 @@ if ($script:Code -eq 0 -and $script:Mode -eq 'android') {
     $android = Test-AndroidEnvironment
     if (-not $android.Ok) { $script:Code = 1 }
 }
-
-# ---------- 1/3 编译打包器 ----------
 
 if ($script:Code -eq 0) {
     Write-Step '[1/3] 编译资源打包器（bin\resEncryption）...'
@@ -230,8 +199,6 @@ if ($script:Code -eq 0) {
     }
 }
 
-# ---------- 2/3 打包资源 ----------
-
 if ($script:Code -eq 0) {
     Write-Step '[2/3] 打包资源并同步模板（每次都会生成新密钥）...'
     Push-Location (Join-Path $Root 'bin\resEncryption')
@@ -247,8 +214,6 @@ if ($script:Code -eq 0) {
         Pop-Location
     }
 }
-
-# ---------- 3/3 构建 ----------
 
 if ($script:Code -eq 0) {
     Push-Location $Root

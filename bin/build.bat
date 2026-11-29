@@ -1,9 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-rem cmd parses batch files with the console code page active at startup.
-rem If it is not 65001, the UTF-8 Chinese text below would be misparsed
-rem (lines get split and executed as commands), so relaunch once in a
-rem child cmd whose code page is 65001 before the Chinese body is read.
+
 for /f "tokens=2 delims=:." %%A in ('chcp.com') do set "VLG_CP=%%A"
 if not "%VLG_CP: =%"=="65001" (
     if not defined VLG_BAT_RELAUNCH (
@@ -15,15 +12,6 @@ if not "%VLG_CP: =%"=="65001" (
 )
 chcp 65001 >nul
 title VLG 一键构建
-
-rem ============================================================
-rem  VLG 一键构建脚本（桌面端安装包 / 安卓端 APK）
-rem    build.bat                    交互式选择（双击即可）
-rem    build.bat desktop            桌面端构建
-rem    build.bat android [ABI]      安卓端构建（可选，默认 aarch64）
-rem    ABI: aarch64 | armv7 | i686 | x86_64
-rem  与 build.ps1 / build.sh 行为一致
-rem ============================================================
 
 set "ROOT=%~dp0.."
 for %%I in ("%ROOT%") do set "ROOT=%%~fI"
@@ -42,9 +30,7 @@ echo.
 goto :usage
 
 :menu
-echo ============================================================
 echo   VLG 一键构建
-echo ============================================================
 echo   1^) 桌面端安装包（Windows，默认）
 echo   2^) 安卓端 APK（可选，需要 Android SDK）
 echo.
@@ -139,7 +125,6 @@ if /I "%MODE%"=="desktop" (
         echo   3^) 提示文件被占用：关闭正在运行的应用或杀毒软件后重试。
     )
     goto :done
-)
 
 echo [3/3] 构建安卓端 APK（ABI: %ABI%）...
 if /I "%ABI%"=="aarch64" ( set "ABI_DIR=arm64-v8a" & set "TRIPLE=aarch64-linux-android" )
