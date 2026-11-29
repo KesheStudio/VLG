@@ -1,37 +1,116 @@
 {
   "RJS import": {
     "prefix": "import",
-    "body": ["import { ${1:Name} } from \"${2:./path/to/file.rjs}\""],
+    "body": [
+      "import { ${1:Name} } from \"${2:./path/to/file.rjs}\""
+    ],
     "description": "Import an exported value from another RJS file"
   },
   "RJS export object": {
     "prefix": "export",
-    "body": ["export ${1:Name} {", "  ${2:field} = ${3:value}", "}"],
+    "body": [
+      "export ${1:Name} {",
+      "  ${2:field} = ${3:value}",
+      "}"
+    ],
     "description": "Declare an exported RJS object"
   },
   "RJS main": {
     "prefix": "main",
-    "body": ["export main {", "  ${1:name} = ${2:value}", "}"],
+    "body": [
+      "export main {",
+      "  ${1:name} = ${2:value}",
+      "}"
+    ],
     "description": "Create the entry-point main object"
   },
   "RJS string array": {
     "prefix": "array",
-    "body": ["${1:items} = [", "  \"${2:item}\"", "]"],
+    "body": [
+      "${1:items} = [",
+      "  \"${2:item}\"",
+      "]"
+    ],
     "description": "Create an array"
   },
   "RJS nested object": {
     "prefix": "object",
-    "body": ["${1:settings} = {", "  ${2:enabled} = true", "}"],
+    "body": [
+      "${1:settings} = {",
+      "  ${2:enabled} = true",
+      "}"
+    ],
     "description": "Create a nested object"
   },
   "RJS reference": {
     "prefix": "ref",
-    "body": ["${1:Module}.${2:field}"],
+    "body": [
+      "${1:Module}.${2:field}"
+    ],
     "description": "Reference an imported or previously declared value"
   },
   "RJS indexed reference": {
     "prefix": "index",
-    "body": ["${1:Module}.${2:list}[${3:0}]"],
+    "body": [
+      "${1:Module}.${2:list}[${3:0}]"
+    ],
     "description": "Access an array element by zero-based index"
+  },
+  "RJS JSON import alias": {
+    "prefix": "jsonimport",
+    "body": [
+      "import { json as ${1:conf} } from \"${2:./config.json}\""
+    ],
+    "description": "Import an encrypted JSON resource through the FileAPI with a local alias"
+  },
+  "RJS private value": {
+    "prefix": "private",
+    "body": [
+      "${1:settings} = {",
+      "  ${2:enabled} = true",
+      "}"
+    ],
+    "description": "Declare a module-private top-level value"
+  },
+  "RJS type declaration": {
+    "prefix": "type",
+    "body": [
+      "type ${1:Character} = {",
+      "  name:string,",
+      "  age:number,",
+      "  description:string | null",
+      "}"
+    ],
+    "description": "Declare a reusable object type"
+  },
+  "RJS function": {
+    "prefix": "func",
+    "body": [
+      "func ${1:calculate}(${2:value:number}) {",
+      "  return ${2:value}",
+      "}"
+    ],
+    "description": "Declare a function"
+  },
+  "RJS if else": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:condition}) {",
+      "  ${2:return true}",
+      "} else {",
+      "  ${3:return false}",
+      "}"
+    ],
+    "description": "Create an if/else chain with a required fallback"
+  },
+  "RJS for loop": {
+    "prefix": "for",
+    "body": [
+      "for (${1:i}=0,${1:i} < ${2:items.len()},${1:i}++) {",
+      "  ${3:/* loop body */}",
+      "$0",
+      "}"
+    ],
+    "description": "Create a three-clause for loop"
   }
 }

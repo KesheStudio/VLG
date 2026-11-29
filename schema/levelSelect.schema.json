@@ -6,16 +6,14 @@
     "level": {
       "type": "object",
       "properties": {
-        "levelID": { "type": "string" },
-        "levelName": { "type": "string" },
-        "title": { "type": "string" },
+        "levelID": { "type": "integer" },
         "levelFile": { "type": "string" },
         "sideQuest": {
           "type": "array",
           "items": { "$ref": "#/$defs/level" }
         }
       },
-      "required": ["levelID", "levelName", "title", "levelFile"]
+      "required": ["levelID", "levelFile"]
     }
   }
 }

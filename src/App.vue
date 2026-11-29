@@ -37,6 +37,7 @@ const playAnimationSequence = async () => {
   }
 
   showRouter.value = true;
+  return
 };
 
 const init = async (): Promise<void> => {
@@ -65,8 +66,8 @@ const loadRes = async (): Promise<void> => {
       .url,
   );
   kv.set(
-    "playGameImage",
-    (await FileAPI.readAsBlobUrl("image/ui/button/playGame.png")).url,
+    "newGame",
+    (await FileAPI.readAsBlobUrl("image/ui/button/newGame.png")).url,
   );
   kv.set(
     "loadSaveImage",
@@ -91,7 +92,7 @@ const loadRes = async (): Promise<void> => {
 };
 
 onMounted(async() => {
-
+  console.log((await FileAPI.readRjs("/level/character-list.rjs")))
   await init();
   loadRes();
 });
@@ -121,12 +122,12 @@ onMounted(async() => {
 <style lang="scss" scoped>
 .placeholder {
   color: #ffffff;
-  // font-size: ;
   display: flex;
   justify-content: center;
   align-items: center;
   text-align: center;
 }
+
 .TopBox {
   aspect-ratio: 16 / 9;
   width: 100vw;
@@ -177,6 +178,8 @@ onMounted(async() => {
   -webkit-user-select: none;
   -webkit-user-drag: none !important;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
   -ms-user-select: none;
   -moz-user-select: none;
 }

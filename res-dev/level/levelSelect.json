@@ -1,15 +1,11 @@
 [
   {
-    "levelID":"1",
+    "levelID":1,
     "levelFile":"partOne/level1.rjs",
-    "levelName":"Level 1",
-    "title":"Level 1",
     "sideQuest": [
       {
-        "levelID": "1-1",
-        "levelFile": "partOne/level1-1.rjs",
-        "levelName": "Level 1-1",
-        "title":"Test title"
+        "levelID": 11,
+        "levelFile": "partOne/level1-1.rjs"
       }
     ]
   }

@@ -6,16 +6,20 @@ import { playFadeInOut } from "@/utils/animations";
 import { AudioPlayer } from "@/utils/audioPlayer";
 import { FileAPI } from "@/utils/fileAPI";
 import { getKV } from "@/utils/kvStore";
+import LevelSelect from "@/components/LevelSelect.vue";
+import { showDialog } from "@/utils/Dialog";
 
 const TContent = ref<HTMLImageElement>();
 const backgroundImage = getKV("mainBackgroundImageUrl");
 
-const playGameImage = getKV("playGameImage");
+const newGame = getKV("newGame");
 const loadSaveImage = getKV("loadSaveImage");
 const unlockedResourcesImage = getKV("unlockedResourcesImage");
 const gameSettingsImage = getKV("gameSettingsImage");
 const sideStoryImage = getKV("sideStoryImage");
 const exitGameImage = getKV("exitGameImage");
+
+
 
 const init = async (): Promise<void> => {
   if (!TContent.value) {
@@ -56,9 +60,14 @@ const init = async (): Promise<void> => {
   });
 };
 
+const playGane = () => {
+  showDialog(LevelSelect);
+}
+
 onMounted(async () => {
   await init();
 });
+
 </script>
 
 <template>
@@ -71,7 +80,7 @@ onMounted(async () => {
     />
     <div class="menu">
       <div class="button">
-        <img :src="playGameImage">
+        <img :src="newGame">
       </div>
       <div class="button">
         <img :src="loadSaveImage">

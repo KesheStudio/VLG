@@ -12,7 +12,7 @@ use std::{
 
 use kira::{
     AudioManager, AudioManagerSettings, DefaultBackend, Tween,
-    sound::static_sound::{StaticSoundData, StaticSoundHandle},
+    sound::{PlaybackState, static_sound::{StaticSoundData, StaticSoundHandle}},
 };
 
 type Reply = Sender<Result<(), String>>;
@@ -21,6 +21,7 @@ const FADE_FRAME_MS: u64 = 16;
 const FADE_TWEEN_MS: u64 = 32;
 const FADE_POLL_MS: u64 = 8;
 const IDLE_POLL: Duration = Duration::from_secs(30);
+const SFX_SWEEP_MS: u64 = 200;
 
 #[derive(Clone, Copy)]
 enum Track {
@@ -220,6 +221,10 @@ fn advance_fade(voice: &mut Voice, now: Instant) -> bool {
     false
 }
 
+fn is_releasable(state: PlaybackState) -> bool {
+    matches!(state, PlaybackState::Stopped)
+}
+
 trait AudioOutputBackend {
     fn load(&mut self, track: Track, key: String, bytes: Vec<u8>) -> Result<(), String>;
     fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, fade: Option<(u64, f32, f32)>) -> Result<(), String>;
@@ -230,6 +235,7 @@ trait AudioOutputBackend {
     fn set_pause(&mut self, track: Track, paused: bool);
     fn set_lifecycle_paused(&mut self, paused: bool);
     fn needs_tick(&self) -> bool;
+    fn has_live_sfx(&self) -> bool;
     fn tick(&mut self);
 }
 
@@ -433,6 +439,20 @@ impl KiraBackend {
             || self.retiring.iter().any(|v| v.fade.is_some())
     }
 
+    fn prune_finished_sfx(&mut self) {
+        #[cfg(debug_assertions)]
+        let before = self.sfx.len();
+        self.sfx.retain(|(_, voice)| !is_releasable(voice.handle.state()));
+        #[cfg(debug_assertions)]
+        if self.sfx.len() != before {
+            eprintln!(
+                "[audio] released {} finished sfx handle(s), live: {}",
+                before - self.sfx.len(),
+                self.sfx.len()
+            );
+        }
+    }
+
     fn tick(&mut self) {
         let now = Instant::now();
         if now.saturating_duration_since(self.last_fade_tick)
@@ -441,6 +461,7 @@ impl KiraBackend {
             return;
         }
         self.last_fade_tick = now;
+        self.prune_finished_sfx();
 
         if self.bgm.as_mut().is_some_and(|v| advance_fade(v, now)) { self.bgm = None; }
         if self.dialogue.as_mut().is_some_and(|v| advance_fade(v, now)) { self.dialogue = None; }
@@ -464,6 +485,7 @@ impl AudioOutputBackend for KiraBackend {
     }
     fn set_lifecycle_paused(&mut self, paused: bool) { self.lifecycle_paused = paused; self.set_pause_flags(); }
     fn needs_tick(&self) -> bool { self.has_active_fade() }
+    fn has_live_sfx(&self) -> bool { !self.sfx.is_empty() }
     fn tick(&mut self) { KiraBackend::tick(self); }
 }
 
@@ -471,8 +493,14 @@ fn clamp_volume(v: f32) -> f32 { if v.is_finite() { v.clamp(0.0, 1.0) } else { 0
 
 fn run_worker<B: AudioOutputBackend>(rx: Receiver<Command>, mut backend: B) {
     loop {
-        if backend.needs_tick() { backend.tick(); }
-        let timeout = if backend.needs_tick() { Duration::from_millis(FADE_POLL_MS) } else { IDLE_POLL };
+        backend.tick();
+        let timeout = if backend.needs_tick() {
+            Duration::from_millis(FADE_POLL_MS)
+        } else if backend.has_live_sfx() {
+            Duration::from_millis(SFX_SWEEP_MS)
+        } else {
+            IDLE_POLL
+        };
         match rx.recv_timeout(timeout) {
             Ok(command) => handle_command(&mut backend, command),
             Err(RecvTimeoutError::Timeout) => {}
@@ -501,6 +529,21 @@ fn handle_command<B: AudioOutputBackend>(backend: &mut B, command: Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_stopped_sfx_handles_are_released() {
+        assert!(is_releasable(PlaybackState::Stopped));
+        for state in [
+            PlaybackState::Playing,
+            PlaybackState::Pausing,
+            PlaybackState::Paused,
+            PlaybackState::WaitingToResume,
+            PlaybackState::Resuming,
+            PlaybackState::Stopping,
+        ] {
+            assert!(!is_releasable(state), "{state:?} must stay alive");
+        }
+    }
 
     #[test]
     fn endpoints_are_exact() {

@@ -1,0 +1,112 @@
+// 导入的json默认名称永远是json需要通过别名来区分
+// 如果该导入已经有别名时不允许使用原名，原名释放
+import { json as conf } from "config.json"
+
+// 自定义类型遵循不可引用父类任意节点原则
+type Item = {
+  name:string,
+  age:number,
+  introduction:string,
+  unlockConditions:array,
+  adult:bool,
+  unlooked:bool
+}
+
+// 自定义类型可以引用其他类型，可以在类型后方使用"[]"来定义数组类型
+// 默认类型也可以使用[]来定义数组
+// 单独使用array或[]来定义数组则为非定类数组可以容纳任意类型
+// 可以使用 "|" 来定义可确定多类型的字段
+type CharacterList = {
+  introduction:string | null,
+  content:Item[]
+}
+
+// 函数可以接受任意数量的参数
+// 可以使用"...name"来定义非定长参数 限制：必须是最后一个参数 取值时使用name
+// 函数通过return来返回值
+// 函数可访问在调用前声明的数据 寻址规则根据调用位置正常寻址
+// 函数可以改变外部的值如conf.region = "JP" 但也遵循禁止前向引用原则
+func isadult(age:number,region:string) {
+  // if语句只允许在函数内使用不允许在其他地方使用
+  // if后必须跟着一个else
+  // else后方可以继续使用if来判断但最终会有一个else兜底防止空值
+  if (region != "JP") {
+    // 函数内定义的临时数据在函数结束后生命周期也跟着结束
+    isadult = if (age > 19) { return true } else { return false };
+    return isadult;
+  } else {
+    isadult = if (age > 18) { return true } else { return false };
+    return isadult;
+  }
+}
+
+export main:CharacterList {
+  introduction = "角色列表",
+  content:[
+    {
+      name = "Murasame",
+      age = 18,
+      introduction = "角色介绍",
+      unlockConditions = ["解锁条件1","解锁条件2"]
+      // 可以使用()=>{}来定义一个快捷函数，他会立即执行返回对应的值
+      // 他们在任何地方都不能被其他的数据调用函数结束时生命周期结束
+      adult = () => {
+        if (conf.region != "JP") {
+          isadult = if (age > 19) { return true } else { return false };
+          return isadult;
+        } else {
+          isadult = if (age > 18) { return true } else { return false };
+          return isadult;
+        }
+      },
+      unlooked = () => {
+        temp = []
+        // 循环也只允许在函数内使用
+        for (i=0,i < conf.Murasame.unlockConditions.len(),i++) {
+          // 非空非false时
+          if (conf.Murasame.unlockConditions[i]){
+            temp[i] = {
+              alreadyComparedAlreadyCompared = true,
+              unlockCondition = unlockConditions[i]
+            }
+          } else {
+            temp[i] = {
+              alreadyComparedAlreadyCompared = false,
+              unlockCondition = unlockConditions[i]
+            }
+          }
+        }
+
+        for (i=0,i < unlockConditions.len(),i++) {
+          // 直接结束函数调用流程后续循环不再生效
+          return true;
+        }
+      }
+    },
+    {
+      name = "test",
+      age = 16,
+      introduction = "角色介绍",
+      unlockConditions = ["解锁条件1","解锁条件2"]
+      // 函数可以直接返回表达式不一定需要临时数据
+      adult = () => {
+        if (conf.region == "JP") {
+          return if (age > 19) { return true } else { return false };
+        } else if (conf.region == "US") {
+          return if (age > 18) { return true } else { return false };
+        } else {
+          // 函数内可以调用其他函数
+          isadult(age,conf.region)
+        }
+      }
+    },
+      {
+      name = "test2",
+      age = 20,
+      introduction = "角色介绍",
+      unlockConditions = ["解锁条件1","解锁条件2"]
+      // 数据可以直接使用函数的返回值
+      adult = isadult(age,conf.region)
+    }
+  ]
+}

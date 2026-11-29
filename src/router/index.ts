@@ -1,6 +1,7 @@
+import { showDialog } from "@/utils/Dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
-import { showUnlockTip } from "@/utils/unlockTip";
+import UnlockTip from "@/components/UnlockTip.vue";
 
 const routes : RouteRecordRaw[] = [
   {
@@ -39,7 +40,7 @@ router.beforeEach(async (to) => {
   tipPending = true;
 
   try {
-    await showUnlockTip();
+    await showDialog(UnlockTip);
   } finally {
     tipPending = false;
   }
