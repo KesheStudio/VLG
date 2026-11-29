@@ -11,10 +11,4 @@
     "*/.hg/store/**": true,
     "rjs-vscode/**":true
   },
-  "json.schemas": [
-    {
-      "fileMatch": ["/res-dev/level/levelSelect.json"],
-      "url": "/schema/levelSelect.schema.json"
-    }
-  ],
 }

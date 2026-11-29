@@ -22,12 +22,12 @@ export class FileAPI {
     return new BlobUrl(bytes, resolvedMime);
   }
 
-  static async readRjs(path: string): Promise<string> {
-    return invoke<string>("read_rjs", { path });
+  static async readRjs(path: string,jsonDecrypt:boolean = false): Promise<string> {
+    return invoke<string>("read_rjs", { path,json_decrypt:jsonDecrypt });
   }
 
-  static async readRjsAs<T>(path: string): Promise<T> {
-    const jsonStr = await invoke<string>("read_rjs", { path });
+  static async readRjsAs<T>(path: string,jsonDecrypt:boolean = false): Promise<T> {
+    const jsonStr = await invoke<string>("read_rjs", { path,json_decrypt:jsonDecrypt });
     return JSON.parse(jsonStr) as T;
   }
 
