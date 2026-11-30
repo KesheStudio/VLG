@@ -3,6 +3,6 @@ import 'vue-router';
 declare module 'vue-router' {
   interface RouteMeta {
     requiresUnlock: boolean,
-    levelID?:number
+    // levelID?:number
   }
 }

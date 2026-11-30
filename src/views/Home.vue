@@ -1,25 +1,24 @@
 <script lang="ts" setup>
+import { invoke } from "@tauri-apps/api/core";
+import { onMounted, ref } from "vue";
+
 import type { Settings } from "@/types/config/settings";
 import type { InitConfig } from "@/types/config/init";
-import { onMounted, ref } from "vue";
 import { playFadeInOut } from "@/utils/animations";
 import { AudioPlayer } from "@/utils/audioPlayer";
 import { FileAPI } from "@/utils/fileAPI";
 import { getKV } from "@/utils/kvStore";
-import LevelSelect from "@/components/LevelSelect.vue";
-import { showDialog } from "@/utils/Dialog";
+import { useGoToRouter } from "@/utils/router";
 
 const TContent = ref<HTMLImageElement>();
+const { goToRouter } = useGoToRouter();
 const backgroundImage = getKV("mainBackgroundImageUrl");
-
-const newGame = getKV("newGame");
+const newGameImage = getKV("newGame");
 const loadSaveImage = getKV("loadSaveImage");
 const unlockedResourcesImage = getKV("unlockedResourcesImage");
 const gameSettingsImage = getKV("gameSettingsImage");
 const sideStoryImage = getKV("sideStoryImage");
 const exitGameImage = getKV("exitGameImage");
-
-
 
 const init = async (): Promise<void> => {
   if (!TContent.value) {
@@ -29,23 +28,23 @@ const init = async (): Promise<void> => {
 
   try {
     const settings = await FileAPI.readConfig<Settings>("config/settings.json");
-    const initConfig = await FileAPI.readConfig<InitConfig>("config/mainPage.json");
+    const initConfig = getKV<InitConfig>("mainPageConfig");
     const music = settings?.audio?.music;
 
     if (music?.isPlay) {
-      if (!initConfig?.backgroundMusic) {
+      if (!initConfig?.value!.backgroundMusic) {
         throw new Error("config/mainPage.json: backgroundMusic is empty.");
       }
       const volume = music.volume ?? 1;
       if (music.isFadePlay) {
         AudioPlayer.bgm.fadePlay(
-          initConfig.backgroundMusic,
+          initConfig.value.backgroundMusic,
           music.fadeTime ?? 1000,
           { startingVolume: 0, targetVolume: volume },
         );
       } else {
         await AudioPlayer.bgm.setVolume(volume);
-        await AudioPlayer.bgm.play(initConfig.backgroundMusic);
+        await AudioPlayer.bgm.play(initConfig.value.backgroundMusic);
       }
     } else {
       console.info("[Audio] BGM is disabled in settings.json.");
@@ -60,8 +59,12 @@ const init = async (): Promise<void> => {
   });
 };
 
-const playGane = () => {
-  showDialog(LevelSelect);
+const exit = () =>{
+  invoke("exit")
+}
+
+const newGame = () =>{
+  goToRouter("/level/1")
 }
 
 onMounted(async () => {
@@ -80,7 +83,7 @@ onMounted(async () => {
     />
     <div class="menu">
       <div class="button">
-        <img :src="newGame">
+        <img :src="newGameImage" @click="newGame">
       </div>
       <div class="button">
         <img :src="loadSaveImage">
@@ -94,7 +97,7 @@ onMounted(async () => {
       <div class="button">
         <img :src="sideStoryImage">
       </div>
-      <div class="button">
+      <div class="button" @click="exit">
         <img :src="exitGameImage">
       </div>
     </div>

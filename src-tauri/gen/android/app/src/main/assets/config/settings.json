@@ -1,7 +1,7 @@
 {
   "audio": {
     "music": {
-      "isPlay": true,
+      "isPlay": false,
       "isFadePlay":true,
       "fadeTime":3000,
       "volume": 0.5

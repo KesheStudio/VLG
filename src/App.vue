@@ -1,13 +1,14 @@
 <script lang="ts" setup>
 import { onMounted, ref, nextTick } from "vue";
 import { RouterView } from "vue-router";
-import type { InitConfig } from "@/types/config/init";
-import { FileAPI } from "@/utils/fileAPI";
-import { useKVStore } from "@/stores/kv";
-import { playFadeInOut } from "@/utils/animations";
-import { AudioPlayer } from "./utils/audioPlayer";
 
-const loadingImageUrl = ref<string>("");
+import type { InitConfig } from "@/types/config/init";
+import { useKVStore } from "@/stores/kv";
+import { FileAPI } from "@/utils/fileAPI";
+import { playFadeInOut } from "@/utils/animations";
+import { AudioPlayer } from "@/utils/audioPlayer";
+
+const loadingImageUrl = ref<string>();
 const vlgLogoRef = ref<HTMLImageElement>();
 const loadingRef = ref<HTMLImageElement>();
 const isImageReady = ref<boolean>(false);
@@ -37,12 +38,13 @@ const playAnimationSequence = async () => {
   }
 
   showRouter.value = true;
-  return
+  return;
 };
 
 const init = async (): Promise<void> => {
   try {
     initConfig = await FileAPI.readConfig<InitConfig>("config/mainPage.json");
+    kv.set("mainPageConfig", initConfig);
 
     const loadingUrl = (
       await FileAPI.readAsBlobUrl((initConfig as InitConfig).loadingImage)
@@ -58,8 +60,8 @@ const init = async (): Promise<void> => {
 };
 
 const loadRes = async (): Promise<void> => {
-  AudioPlayer.bgm.queue.addMany(["audio/res.ogg"])
-  AudioPlayer.bgm.queue.loadAll()
+  AudioPlayer.bgm.queue.addMany([(initConfig as InitConfig).backgroundMusic]);
+  AudioPlayer.bgm.queue.loadAll();
   kv.set(
     "mainBackgroundImageUrl",
     (await FileAPI.readAsBlobUrl((initConfig as InitConfig).backgroundImage))
@@ -89,10 +91,13 @@ const loadRes = async (): Promise<void> => {
     "exitGameImage",
     (await FileAPI.readAsBlobUrl("image/ui/button/exitGame.png")).url,
   );
+  kv.set(
+    "logo",
+    (await FileAPI.readAsBlobUrl("image/logo.png")).url,
+  );
 };
 
-onMounted(async() => {
-  console.log((await FileAPI.readRjs("/level/character-list.rjs")))
+onMounted(async () => {
   await init();
   loadRes();
 });
@@ -133,6 +138,9 @@ onMounted(async() => {
   width: 100vw;
   max-height: 100vh;
   max-width: calc(100vh * 16 / 9);
+  container-type: size;
+  --u: calc(100cqw / var(--design-w, 1920));
+
   background-color: #000000;
   position: relative;
   overflow: hidden;
@@ -142,6 +150,7 @@ onMounted(async() => {
     height: 100%;
     object-fit: cover;
     display: block;
+    font-size: calc(24 * var(--u));
   }
 
   .vlg-logo {

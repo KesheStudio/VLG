@@ -48,7 +48,7 @@ VLG/
 ├─ bin/
 │  ├─ resEncryption/           资源打包器：C++ 工具、Makefile、模板、resources.conf
 │  ├─ env.bat / env.cmd / env.ps1 / env.sh   环境自检脚本
-│  └─ dev.* / build.*          一键开发 / 构建（.bat、.ps1、.sh 三套等价实现）
+│  └─ dev.* / build.*          一键开发 / 构建（.bat 为 CMD 入口，转调 .ps1；另有 .sh）
 ├─ public/logo.jpg             项目标识
 ├─ rjs-vscode/                 RJS 的 VS Code 语法高亮与代码片段插件
 ├─ schema/                     关卡选择 JSON Schema
@@ -178,12 +178,12 @@ npm run tauri android dev
 
 ### 5.4 一键脚本（dev / build）
 
-`bin/` 下提供三套等价实现，覆盖不同终端。三者流程一致：编译资源打包器 → `make pack` → 调用 Tauri；不传 `android` 时只处理桌面端。
+`bin/` 下提供三套入口，覆盖不同终端。三者流程一致：编译资源打包器 → `make pack` → 调用 Tauri；不传 `android` 时只处理桌面端。`.bat` 保持纯 ASCII，内部转调同名 `.ps1`（见下表），避免 cmd.exe 在 936/65001 下解析中文批处理行时拆行。
 
 | 脚本 | 目标终端 | 说明 |
 | --- | --- | --- |
-| `dev.bat`、`build.bat` | CMD（可双击） | 推荐入口；双击运行带交互菜单，结束前暂停等待按键 |
-| `dev.ps1`、`build.ps1` | PowerShell 5.1+ | 无参数时同样进入交互菜单 |
+| `dev.bat`、`build.bat` | CMD（可双击） | 推荐入口；纯 ASCII 启动器，转调同名 `.ps1`，参数与退出码原样传递 |
+| `dev.ps1`、`build.ps1` | PowerShell 5.1+ | 中文提示的实际实现；无参数时同样进入交互菜单 |
 | `dev.sh`、`build.sh` | Git Bash / WSL / Linux / macOS | 通过 `bash bin/dev.sh` 运行 |
 
 **交互菜单**：不带参数运行时，脚本会列出 `1) 桌面端（默认）`、`2) 安卓端`，直接回车即桌面端；选安卓后还会询问目标设备（真机序列号或模拟器 AVD 名称，构建时为目标 ABI），再次回车使用默认值。所有提示为中文。

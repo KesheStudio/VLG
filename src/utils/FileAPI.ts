@@ -23,11 +23,11 @@ export class FileAPI {
   }
 
   static async readRjs(path: string,jsonDecrypt:boolean = false): Promise<string> {
-    return invoke<string>("read_rjs", { path,json_decrypt:jsonDecrypt });
+    return invoke<string>("read_rjs", { path,jsonDecrypt:jsonDecrypt });
   }
 
   static async readRjsAs<T>(path: string,jsonDecrypt:boolean = false): Promise<T> {
-    const jsonStr = await invoke<string>("read_rjs", { path,json_decrypt:jsonDecrypt });
+    const jsonStr = await invoke<string>("read_rjs", { path,jsonDecrypt:jsonDecrypt });
     return JSON.parse(jsonStr) as T;
   }
 

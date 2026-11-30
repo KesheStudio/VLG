@@ -1,12 +1,10 @@
-import { computed } from "vue"
+import { computed, type ComputedRef } from "vue"
 import { storeToRefs } from "pinia";
 import { useKVStore } from "@/stores/kv";
 
 
-export const getKV = (k:string) =>{
+export function getKV<T = string>(k: string): ComputedRef<T | undefined> {
   const kv = useKVStore();
   const { map } = storeToRefs(kv);
-  return computed(
-    () => map.value[k] as string | undefined,
-  );
+  return computed(() => map.value[k] as T | undefined);
 }

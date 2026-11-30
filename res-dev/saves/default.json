@@ -6,5 +6,6 @@
   "pausePoint":[],
   "unlockedSideStory":[],
   "unlookedRes":[],
-  "choose":[]
+  "choose":[],
+  "unlookedLevel":[1]
 }

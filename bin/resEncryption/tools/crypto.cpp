@@ -152,7 +152,6 @@ static void process_task(const Task& task,
     require(task.source != task.destination,
             "source and destination must differ: " + task.source.string());
 
-    // 单文件任务：把模板文件覆盖到目标文件，不删除任何目录。
     if (fs::is_regular_file(task.source)) {
         require(!task.encrypt, "encrypt requires a source directory: " + task.source.string());
         if (!task.destination.parent_path().empty())

@@ -1,5 +1,5 @@
 use std::path::{Component, Path};
-
+use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::decrypt;
@@ -44,4 +44,14 @@ pub fn read_resource<R: Runtime>(
     } else {
         Ok(bytes)
     }
+}
+
+pub fn read_json_resource<R: Runtime>(
+    app: &AppHandle<R>,
+    relative_path: &str,
+) -> Result<Value, String> {
+    let bytes = read_resource(app, relative_path, false)?;
+    serde_json::from_slice(&bytes).map_err(|e| {
+        format!("JSON resource '{}' is invalid: {e}", relative_path)
+    })
 }

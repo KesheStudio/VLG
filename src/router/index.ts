@@ -1,5 +1,5 @@
 import { showDialog } from "@/utils/Dialog";
-import { invoke } from "@tauri-apps/api/core";
+// import { invoke } from "@tauri-apps/api/core";
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 import UnlockTip from "@/components/UnlockTip.vue";
 
@@ -10,6 +10,14 @@ const routes : RouteRecordRaw[] = [
     component: () => import("@/views/Home.vue"),
     meta:{
       requiresUnlock : false,
+    }
+  },
+  {
+    path:"/level/:id",
+    name:"level",
+    component: ()=>import("@/views/GameView.vue"),
+    meta:{
+      requiresUnlock: false,
     }
   }
 ]
@@ -26,16 +34,16 @@ router.beforeEach(async (to) => {
   
   if (tipPending) return false;
 
-  let unlocked = false;
+  // let unlocked = false;
 
   try {
-    unlocked = await invoke("isUnlock",{levelID : to.meta?.levelID})
+    // unlocked = await invoke("isUnlock",{levelID : to.meta?.levelID})
   } catch (err){
     console.error("[router] isUnlock 失败:", err);
     return false;
   }
 
-  if (unlocked) return true;
+  // if (unlocked) return true;
 
   tipPending = true;
 

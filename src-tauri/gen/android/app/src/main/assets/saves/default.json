@@ -1,0 +1,11 @@
+{
+  "id":1,
+  "name":"default",
+  "isInit":false,
+  "currentLevel":"1",
+  "pausePoint":[],
+  "unlockedSideStory":[],
+  "unlookedRes":[],
+  "choose":[],
+  "unlookedLevel":[]
+}
