@@ -11,6 +11,11 @@ interface AudioConfig {
   sfx:AudioConfigItem
 }
 
+interface TextConfig {
+  isAuto:boolean
+}
+
 export interface Settings {
   audio:AudioConfig
+  text:TextConfig
 }

@@ -9,20 +9,15 @@ import { AudioPlayer } from "@/utils/audioPlayer";
 import { FileAPI } from "@/utils/fileAPI";
 import { getKV } from "@/utils/kvStore";
 import { useGoToRouter } from "@/utils/router";
+import { useKVStore } from "@/stores/kv";
 
 const TContent = ref<HTMLImageElement>();
-const { goToRouter } = useGoToRouter();
 const backgroundImage = getKV("mainBackgroundImageUrl");
-const newGameImage = getKV("newGame");
-const loadSaveImage = getKV("loadSaveImage");
-const unlockedResourcesImage = getKV("unlockedResourcesImage");
-const gameSettingsImage = getKV("gameSettingsImage");
-const sideStoryImage = getKV("sideStoryImage");
-const exitGameImage = getKV("exitGameImage");
+const { goToRouter } = useGoToRouter()
+const kv = useKVStore()
 
 const init = async (): Promise<void> => {
   if (!TContent.value) {
-    console.warn("[Audio] Home view mounted without TContent element.");
     return;
   }
 
@@ -30,6 +25,7 @@ const init = async (): Promise<void> => {
     const settings = await FileAPI.readConfig<Settings>("config/settings.json");
     const initConfig = getKV<InitConfig>("mainPageConfig");
     const music = settings?.audio?.music;
+    kv.set("settings",settings);
 
     if (music?.isPlay) {
       if (!initConfig?.value!.backgroundMusic) {
@@ -54,18 +50,10 @@ const init = async (): Promise<void> => {
   }
 
   await playFadeInOut(TContent.value, {
-    duration: 1500,
+    duration: 500,
     autoHide: false,
   });
 };
-
-const exit = () =>{
-  invoke("exit")
-}
-
-const newGame = () =>{
-  goToRouter("/level/1")
-}
 
 onMounted(async () => {
   await init();
@@ -78,27 +66,26 @@ onMounted(async () => {
     <img
       v-if="backgroundImage"
       :src="backgroundImage"
-      alt="background"
       class="background"
     />
     <div class="menu">
       <div class="button">
-        <img :src="newGameImage" @click="newGame">
+        <span @click="goToRouter('/level')">新游戏</span>
       </div>
       <div class="button">
-        <img :src="loadSaveImage">
+        <span>读取存档</span>
       </div>
       <div class="button">
-        <img :src="unlockedResourcesImage">
+         <span>资源鉴赏</span>
       </div>
       <div class="button">
-        <img :src="gameSettingsImage">
+         <span @click="goToRouter('/settings')">游戏设置</span>
       </div>
       <div class="button">
-        <img :src="sideStoryImage">
+         <span>番外故事</span>
       </div>
-      <div class="button" @click="exit">
-        <img :src="exitGameImage">
+      <div class="button" @click="invoke('exit')">
+         <span @click="invoke('exit')">退出游戏</span>
       </div>
     </div>
   </div>
@@ -125,7 +112,7 @@ onMounted(async () => {
   bottom: 3%;
   display: flex;
   flex-direction: column;
-  height: 50%;
+  height: 30%;
   align-items: flex-start;
   justify-content: flex-start;
 
@@ -135,13 +122,7 @@ onMounted(async () => {
     align-items: center;
     justify-content: flex-start;
     width: auto;
-
-    img {
-      height: 100%;
-      width: auto;
-      object-fit: contain;
-      cursor: pointer;
-    }
+    font-size: 2em;
   }
 }
 </style>

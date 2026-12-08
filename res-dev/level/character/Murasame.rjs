@@ -3,3 +3,7 @@ export Murasame {
   lastName = "有地",
   imageList = ["image/Murasame/01.png"]
 }
+
+export main {
+  
+}

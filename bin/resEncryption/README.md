@@ -29,7 +29,7 @@ bin/resEncryption/
 
 ## 2. 一次 `make pack` 做了什么
 
-1. 若 `build/crypto(.exe)` 不存在或源码有更新，先编译工具；
+1. 总是用当前工具链重新编译工具（工具很小，避免沿用旧二进制；旧编译器产物在 MSYS2 升级 libstdc++ 后可能因 ABI 不匹配而无法加载，表现为退出码 127）；
 2. 解析 `resources.conf`，若存在 `encrypt` 任务则生成一个随机 256 位密钥：
    - 写入临时文件 `src-tauri/build_key.tmp`；
    - 生成 Rust 密钥文件 `src-tauri/src/utils/crypto/key.rs`（拆成四个 `[u8; 8]` 常量）；

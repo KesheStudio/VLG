@@ -1,7 +1,6 @@
 mod utils;
 mod invoke;
 
-#[cfg(mobile)]
 use tauri::Manager;
 use utils::audio::AudioPlayer;
 use utils::init::init;
@@ -24,14 +23,9 @@ use invoke::audio::{
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[allow(non_snake_case)]
-    let audioPlayers = AudioPlayer::new()
-        .expect("failed to initialize encrypted audio player");
-
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
-        .manage(audioPlayers)
         .invoke_handler(tauri::generate_handler![
             is_unlooked,
             exit,
@@ -65,6 +59,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            let audio_players = AudioPlayer::new(app.handle().clone())
+                .map_err(std::io::Error::other)?;
+            app.manage(audio_players);
             if let Err(error) = init(app.handle().clone()) {
                 eprintln!("Failed to initialize the window: {error}");
             }

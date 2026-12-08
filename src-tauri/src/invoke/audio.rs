@@ -23,9 +23,9 @@ pub fn loadSfx(app_handle: AppHandle, player: State<'_, AudioPlayer>, path: Stri
 
 #[allow(non_snake_case)]
 #[tauri::command]
-pub fn playBgm(app_handle: AppHandle, player: State<'_, AudioPlayer>, path: String) -> Result<(), String> {
+pub fn playBgm(app_handle: AppHandle, player: State<'_, AudioPlayer>, path: String, looping: Option<bool>) -> Result<(), String> {
     let bytes = if player.is_bgm_loaded(&path) { Vec::new() } else { read_audio_resource(&app_handle, &path)? };
-    player.play_bgm(path, bytes)
+    player.play_bgm(path, bytes, looping.unwrap_or(true))
 }
 #[allow(non_snake_case)]
 #[tauri::command]
@@ -62,9 +62,9 @@ pub fn setSfxVolume(player: State<'_, AudioPlayer>, volume: f32) -> Result<(), S
 
 #[allow(non_snake_case)]
 #[tauri::command(rename_all = "camelCase")]
-pub fn fadePlayBgm(app_handle: AppHandle, player: State<'_, AudioPlayer>, path: String, time: u64, starting_volume: Option<f32>, target_volume: Option<f32>) -> Result<(), String> {
+pub fn fadePlayBgm(app_handle: AppHandle, player: State<'_, AudioPlayer>, path: String, time: u64, starting_volume: Option<f32>, target_volume: Option<f32>, looping: Option<bool>) -> Result<(), String> {
     let bytes = if player.is_bgm_loaded(&path) { Vec::new() } else { read_audio_resource(&app_handle, &path)? };
-    player.fade_play_bgm(path, bytes, time, starting_volume.unwrap_or(0.0), target_volume.unwrap_or(1.0))
+    player.fade_play_bgm(path, bytes, looping.unwrap_or(true), time, starting_volume.unwrap_or(0.0), target_volume.unwrap_or(1.0))
 }
 #[allow(non_snake_case)]
 #[tauri::command(rename_all = "camelCase")]

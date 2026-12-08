@@ -8,8 +8,8 @@ export interface ReadOptions {
 }
 
 export class FileAPI {
-  static async read(path: string, requiresDecrypt = true): Promise<number[]> {
-    return invoke<number[]>("read", { path, requiresDecrypt });
+  static async read(path: string, requiresDecrypt = true): Promise<ArrayBuffer> {
+    return invoke<ArrayBuffer>("read", { path, requiresDecrypt });
   }
 
   static async readAsBlobUrl(
@@ -17,9 +17,8 @@ export class FileAPI {
     mime?: MimeType,
     requiresDecrypt = true,
   ): Promise<BlobUrl> {
-    const bytes = await invoke<number[]>("read", { path, requiresDecrypt });
-    const resolvedMime = mime ?? mimeFromPath(path);
-    return new BlobUrl(bytes, resolvedMime);
+    const buf = await this.read(path, requiresDecrypt);
+    return new BlobUrl(buf, mime ?? mimeFromPath(path));
   }
 
   static async readRjs(path: string,jsonDecrypt:boolean = false): Promise<string> {

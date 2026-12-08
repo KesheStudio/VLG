@@ -59,42 +59,17 @@ const init = async (): Promise<void> => {
   }
 };
 
+const askv = async (k:string,v:string) => {
+  kv.set(k,(await FileAPI.readAsBlobUrl(v)).url,
+  );
+}
+
 const loadRes = async (): Promise<void> => {
   AudioPlayer.bgm.queue.addMany([(initConfig as InitConfig).backgroundMusic]);
   AudioPlayer.bgm.queue.loadAll();
-  kv.set(
-    "mainBackgroundImageUrl",
-    (await FileAPI.readAsBlobUrl((initConfig as InitConfig).backgroundImage))
-      .url,
-  );
-  kv.set(
-    "newGame",
-    (await FileAPI.readAsBlobUrl("image/ui/button/newGame.png")).url,
-  );
-  kv.set(
-    "loadSaveImage",
-    (await FileAPI.readAsBlobUrl("image/ui/button/loadSave.png")).url,
-  );
-  kv.set(
-    "unlockedResourcesImage",
-    (await FileAPI.readAsBlobUrl("image/ui/button/unlockedResources.png")).url,
-  );
-  kv.set(
-    "gameSettingsImage",
-    (await FileAPI.readAsBlobUrl("image/ui/button/gameSettings.png")).url,
-  );
-  kv.set(
-    "sideStoryImage",
-    (await FileAPI.readAsBlobUrl("image/ui/button/sideStory.png")).url,
-  );
-  kv.set(
-    "exitGameImage",
-    (await FileAPI.readAsBlobUrl("image/ui/button/exitGame.png")).url,
-  );
-  kv.set(
-    "logo",
-    (await FileAPI.readAsBlobUrl("image/logo.png")).url,
-  );
+
+  askv("mainBackgroundImageUrl",(initConfig as InitConfig).backgroundImage);
+  askv("logo","image/logo.png")
 };
 
 onMounted(async () => {
@@ -111,12 +86,10 @@ onMounted(async () => {
         ref="vlgLogoRef"
         src="/vlgLoading.jpg"
         class="vlg-logo"
-        alt="VLG Logo"
       />
       <img
         ref="loadingRef"
         :src="loadingImageUrl"
-        alt="logo"
         class="logo-img"
       />
     </template>
@@ -178,7 +151,7 @@ onMounted(async () => {
 }
 </style>
 
-<style>
+<style lang="scss">
 * {
   margin: 0;
   padding: 0;
@@ -189,8 +162,6 @@ onMounted(async () => {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   outline: none;
-  -ms-user-select: none;
-  -moz-user-select: none;
 }
 
 #app {
@@ -221,4 +192,15 @@ video,
 audio {
   -webkit-user-drag: none !important;
 }
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+}
+
 </style>

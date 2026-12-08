@@ -25,7 +25,11 @@ $(EXE): tools/crypto.cpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) $(OPENSSL_CFLAGS) $< -o $@ $(OPENSSL_LIBS)
 
-pack: crypto
+# 打包器必须与当前工具链的 C++ 运行时保持一致：若 build/crypto 是旧编译器产物，
+# 在 MSYS2 升级 libstdc++ 后会因缺少旧 ABI 符号而无法加载（sh 会把加载失败报成 127）。
+# 该工具很小，pack 前强制重新编译，避免沿用陈旧的二进制。
+pack:
+	$(MAKE) -B $(EXE)
 	$(RUN) --manifest="$(MANIFEST)" --key-out="$(KEY_RS)" --key-tmp="$(KEY_TMP)"
 
 tauri-build:

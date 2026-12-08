@@ -22,7 +22,7 @@ export function playFadeInOut(
     fill = 'forwards',
     autoHide = true,
     keyframes = [
-      { opacity: 0 },
+      { opacity: 0.3 },
       { opacity: 1, offset: 0.3333 },
       { opacity: 1, offset: 0.6666 },
       autoHide ? { opacity: 0 } : {opacity: 1}

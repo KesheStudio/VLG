@@ -7,8 +7,11 @@ use std::{
         Mutex,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
 
 use kira::{
     AudioManager, AudioManagerSettings, DefaultBackend, Tween,
@@ -17,11 +20,40 @@ use kira::{
 
 type Reply = Sender<Result<(), String>>;
 
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum AudioEventType { Start, End, Stop, Pause, Resume, FadeStart, FadeEnd, Error }
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum AudioEventTrack { Bgm, Dialogue, Sfx }
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum AudioEventReason { Natural, Manual, Replaced, Fade }
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AudioEvent {
+    #[serde(rename = "type")]
+    event_type: AudioEventType,
+    track: AudioEventTrack,
+    key: String,
+    playback_id: u64,
+    timestamp: u64,
+    reason: Option<AudioEventReason>,
+    message: Option<String>,
+}
+
+fn timestamp_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
 const FADE_FRAME_MS: u64 = 16;
 const FADE_TWEEN_MS: u64 = 32;
 const FADE_POLL_MS: u64 = 8;
 const IDLE_POLL: Duration = Duration::from_secs(30);
-const SFX_SWEEP_MS: u64 = 200;
+const AUDIO_EVENT_NAME: &str = "vlg://audio";
 
 #[derive(Clone, Copy)]
 enum Track {
@@ -32,10 +64,10 @@ enum Track {
 
 enum Command {
     Load(Track, String, Vec<u8>, Reply),
-    Play(Track, String, Vec<u8>, Reply),
+    Play(Track, String, Vec<u8>, bool, u64, Reply),
     Stop(Track, Reply),
     SetVolume(Track, f32, Reply),
-    FadePlay(Track, String, Vec<u8>, u64, f32, f32, Reply),
+    FadePlay(Track, String, Vec<u8>, bool, u64, u64, f32, f32, Reply),
     FadeOut(Track, u64, f32, Reply),
     PauseAll(Reply),
     ResumeAll(Reply),
@@ -48,17 +80,18 @@ enum Command {
 pub struct AudioPlayer {
     tx: Sender<Command>,
     next_sfx_id: AtomicU64,
+    next_playback_id: AtomicU64,
     loaded_keys: Mutex<HashSet<(u8, String)>>,
 }
 
 impl AudioPlayer {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(app_handle: AppHandle) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         thread::Builder::new()
             .name("vlg-audio-engine".into())
             .spawn(move || {
-                let backend = match KiraBackend::new() {
+                let backend = match KiraBackend::new(app_handle.clone()) {
                     Ok(backend) => backend,
                     Err(error) => {
                         let _ = ready_tx.send(Err(error));
@@ -73,7 +106,12 @@ impl AudioPlayer {
         ready_rx
             .recv()
             .map_err(|_| "audio worker exited during initialization".to_string())??;
-        Ok(Self { tx, next_sfx_id: AtomicU64::new(1), loaded_keys: Mutex::new(HashSet::new()) })
+        Ok(Self {
+            tx,
+            next_sfx_id: AtomicU64::new(1),
+            next_playback_id: AtomicU64::new(1),
+            loaded_keys: Mutex::new(HashSet::new()),
+        })
     }
 
     fn send(&self, build: impl FnOnce(Reply) -> Command) -> Result<(), String> {
@@ -101,36 +139,44 @@ impl AudioPlayer {
     pub fn is_bgm_loaded(&self, key: &str) -> bool { self.loaded_keys.lock().map(|s| s.contains(&(0, key.to_owned()))).unwrap_or(false) }
     pub fn is_dialogue_loaded(&self, key: &str) -> bool { self.loaded_keys.lock().map(|s| s.contains(&(1, key.to_owned()))).unwrap_or(false) }
     pub fn is_sfx_loaded(&self, key: &str) -> bool { self.loaded_keys.lock().map(|s| s.contains(&(2, key.to_owned()))).unwrap_or(false) }
-    pub fn play_bgm(&self, key: String, bytes: Vec<u8>) -> Result<(), String> {
-        self.send(|r| Command::Play(Track::Bgm, key.clone(), bytes, r))?;
+    pub fn play_bgm(&self, key: String, bytes: Vec<u8>, looping: bool) -> Result<(), String> {
+        let playback_id = self.next_playback_id.fetch_add(1, Ordering::Relaxed);
+        self.send(|r| Command::Play(Track::Bgm, key.clone(), bytes, looping, playback_id, r))?;
         self.mark_loaded(0, key)
     }
     pub fn stop_bgm(&self) -> Result<(), String> { self.send(|r| Command::Stop(Track::Bgm, r)) }
     pub fn set_bgm_volume(&self, v: f32) -> Result<(), String> { self.send(|r| Command::SetVolume(Track::Bgm, v, r)) }
     pub fn play_dialogue(&self, key: String, bytes: Vec<u8>) -> Result<(), String> {
-        self.send(|r| Command::Play(Track::Dialogue, key.clone(), bytes, r))?;
+        let playback_id = self.next_playback_id.fetch_add(1, Ordering::Relaxed);
+        self.send(|r| Command::Play(Track::Dialogue, key.clone(), bytes, false, playback_id, r))?;
         self.mark_loaded(1, key)
     }
     pub fn stop_dialogue(&self) -> Result<(), String> { self.send(|r| Command::Stop(Track::Dialogue, r)) }
     pub fn set_dialogue_volume(&self, v: f32) -> Result<(), String> { self.send(|r| Command::SetVolume(Track::Dialogue, v, r)) }
     pub fn play_sfx(&self, key: String, bytes: Vec<u8>) -> Result<(), String> {
         let id = self.next_sfx_id.fetch_add(1, Ordering::Relaxed);
-        self.send(|r| Command::Play(Track::Sfx(id), key.clone(), bytes, r))?;
+        let playback_id = self.next_playback_id.fetch_add(1, Ordering::Relaxed);
+        self.send(|r| Command::Play(Track::Sfx(id), key.clone(), bytes, false, playback_id, r))?;
         self.mark_loaded(2, key)
     }
     pub fn stop_all_sfx(&self) -> Result<(), String> { self.send(|r| Command::Stop(Track::Sfx(0), r)) }
     pub fn set_sfx_volume(&self, v: f32) -> Result<(), String> { self.send(|r| Command::SetVolume(Track::Sfx(0), v, r)) }
 
-    pub fn fade_play_bgm(&self, key: String, b: Vec<u8>, ms: u64, from: f32, to: f32) -> Result<(), String> { self.fade_play(Track::Bgm, key, b, ms, from, to) }
-    pub fn fade_play_dialogue(&self, key: String, b: Vec<u8>, ms: u64, from: f32, to: f32) -> Result<(), String> { self.fade_play(Track::Dialogue, key, b, ms, from, to) }
+    pub fn fade_play_bgm(&self, key: String, b: Vec<u8>, looping: bool, ms: u64, from: f32, to: f32) -> Result<(), String> {
+        self.fade_play(Track::Bgm, key, b, looping, ms, from, to)
+    }
+    pub fn fade_play_dialogue(&self, key: String, b: Vec<u8>, ms: u64, from: f32, to: f32) -> Result<(), String> {
+        self.fade_play(Track::Dialogue, key, b, false, ms, from, to)
+    }
     pub fn fade_play_sfx(&self, key: String, b: Vec<u8>, ms: u64, from: f32, to: f32) -> Result<(), String> {
         let id = self.next_sfx_id.fetch_add(1, Ordering::Relaxed);
-        self.fade_play(Track::Sfx(id), key, b, ms, from, to)
+        self.fade_play(Track::Sfx(id), key, b, false, ms, from, to)
     }
-    fn fade_play(&self, track: Track, key: String, bytes: Vec<u8>, ms: u64, from: f32, to: f32) -> Result<(), String> {
+    fn fade_play(&self, track: Track, key: String, bytes: Vec<u8>, looping: bool, ms: u64, from: f32, to: f32) -> Result<(), String> {
         validate_fade(ms, from, to)?;
         let category = match track { Track::Bgm => Some(0), Track::Dialogue => Some(1), Track::Sfx(_) => Some(2) };
-        self.send(|r| Command::FadePlay(track, key.clone(), bytes, ms, from, to, r))?;
+        let playback_id = self.next_playback_id.fetch_add(1, Ordering::Relaxed);
+        self.send(|r| Command::FadePlay(track, key.clone(), bytes, looping, playback_id, ms, from, to, r))?;
         if let Some(category) = category { self.mark_loaded(category, key)?; }
         Ok(())
     }
@@ -196,6 +242,12 @@ struct Voice {
     handle: StaticSoundHandle,
     gain: f32,
     fade: Option<Fade>,
+    key: String,
+    playback_id: u64,
+    track: AudioEventTrack,
+    paused: bool,
+    looping: bool,
+    pending_stop_reason: Option<AudioEventReason>,
 }
 
 impl Voice {
@@ -227,7 +279,7 @@ fn is_releasable(state: PlaybackState) -> bool {
 
 trait AudioOutputBackend {
     fn load(&mut self, track: Track, key: String, bytes: Vec<u8>) -> Result<(), String>;
-    fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, fade: Option<(u64, f32, f32)>) -> Result<(), String>;
+    fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, looping: bool, playback_id: u64, fade: Option<(u64, f32, f32)>) -> Result<(), String>;
     fn stop(&mut self, track: Track);
     fn set_volume(&mut self, track: Track, volume: f32);
     fn fade_out(&mut self, track: Track, ms: u64, from: f32);
@@ -235,11 +287,12 @@ trait AudioOutputBackend {
     fn set_pause(&mut self, track: Track, paused: bool);
     fn set_lifecycle_paused(&mut self, paused: bool);
     fn needs_tick(&self) -> bool;
-    fn has_live_sfx(&self) -> bool;
+    fn emit_error(&self, track: Track, key: &str, playback_id: u64, message: String);
     fn tick(&mut self);
 }
 
 struct KiraBackend {
+    app_handle: AppHandle,
     manager: AudioManager<DefaultBackend>,
     bgm: Option<Voice>,
     dialogue: Option<Voice>,
@@ -260,10 +313,11 @@ struct KiraBackend {
 }
 
 impl KiraBackend {
-    fn new() -> Result<Self, String> {
+    fn new(app_handle: AppHandle) -> Result<Self, String> {
         let manager = AudioManager::<DefaultBackend>::new(AudioManagerSettings::default())
             .map_err(|e| format!("audio device initialization failed: {e}"))?;
         Ok(Self {
+            app_handle,
             manager, bgm: None, dialogue: None, sfx: Vec::new(), retiring: Vec::new(),
             bgm_cache: HashMap::new(), dialogue_cache: HashMap::new(), sfx_cache: HashMap::new(),
             bgm_volume: 1.0, dialogue_volume: 1.0, sfx_volume: 1.0,
@@ -286,11 +340,16 @@ impl KiraBackend {
         Ok(())
     }
 
-    fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, fade: Option<(u64, f32, f32)>) -> Result<(), String> {
-        let (base_volume, looping) = match track {
-            Track::Bgm => (self.bgm_volume, true),
-            Track::Dialogue => (self.dialogue_volume, false),
-            Track::Sfx(_) => (self.sfx_volume, false),
+    fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, looping: bool, playback_id: u64, fade: Option<(u64, f32, f32)>) -> Result<(), String> {
+        let base_volume = match track {
+            Track::Bgm => self.bgm_volume,
+            Track::Dialogue => self.dialogue_volume,
+            Track::Sfx(_) => self.sfx_volume,
+        };
+        let event_track = match track {
+            Track::Bgm => AudioEventTrack::Bgm,
+            Track::Dialogue => AudioEventTrack::Dialogue,
+            Track::Sfx(_) => AudioEventTrack::Sfx,
         };
         let cached = if key.is_empty() { None } else { match track {
             Track::Bgm => self.bgm_cache.get(&key),
@@ -322,7 +381,10 @@ impl KiraBackend {
         if looping { handle.set_loop_region(0.0..); }
 
         let now = Instant::now();
-        let mut voice = Voice { handle, gain: start_gain, fade: None };
+        let mut voice = Voice {
+            handle, gain: start_gain, fade: None, key: key.clone(), playback_id,
+            track: event_track, paused: false, looping, pending_stop_reason: None,
+        };
         if let Some((ms, from, to)) = fade {
             let (from, to) = (clamp_volume(from), clamp_volume(to));
             if ms == 0 {
@@ -346,31 +408,69 @@ impl KiraBackend {
                 Some((ms, _, _)) if ms > 0 => {
                     old.fade = Some(Fade {
                         from: old.gain, to: 0.0, started: now,
-                        duration: Duration::from_millis(ms),
-                        stop_when_done: true,
+                        duration: Duration::from_millis(ms), stop_when_done: true,
                     });
+                    old.pending_stop_reason = Some(AudioEventReason::Replaced);
+                    self.emit(&old, AudioEventType::FadeStart, None);
                     self.retiring.push(old);
                 }
-                _ => old.handle.stop(Tween::default()),
+                _ => {
+                    old.handle.stop(Tween::default());
+                    self.emit(&old, AudioEventType::Stop, Some(AudioEventReason::Replaced));
+                }
             }
         }
-        self.apply_pause_state(track);
+        let app_handle = &self.app_handle;
+        let emit_started = |current: &Voice| {
+            Self::emit_to(app_handle, current, AudioEventType::Start, None);
+            if current.fade.is_some() { Self::emit_to(app_handle, current, AudioEventType::FadeStart, None); }
+        };
+        match track {
+            Track::Bgm => if let Some(current) = &self.bgm { emit_started(current); },
+            Track::Dialogue => if let Some(current) = &self.dialogue { emit_started(current); },
+            Track::Sfx(id) => if let Some((_, current)) = self.sfx.iter().find(|(instance_id, _)| *instance_id == id) { emit_started(current); },
+        }
+        drop(emit_started);
+        self.set_pause_flags();
         Ok(())
     }
 
-    fn apply_pause_state(&mut self, track: Track) {
-        match track {
-            Track::Bgm => if let Some(v) = &mut self.bgm {
-                if self.lifecycle_paused || self.paused_all || self.paused_bgm { v.handle.pause(Tween::default()); }
-            },
-            Track::Dialogue => if let Some(v) = &mut self.dialogue {
-                if self.lifecycle_paused || self.paused_all || self.paused_dialogue { v.handle.pause(Tween::default()); }
-            },
-            Track::Sfx(_) => {
-                if self.lifecycle_paused || self.paused_all || self.paused_sfx {
-                    for (_, v) in &mut self.sfx { v.handle.pause(Tween::default()); }
-                }
-            }
+    fn emit_to(app_handle: &AppHandle, voice: &Voice, event_type: AudioEventType, reason: Option<AudioEventReason>) {
+        let event = AudioEvent {
+            event_type, track: voice.track, key: voice.key.clone(),
+            playback_id: voice.playback_id, timestamp: timestamp_ms(), reason, message: None,
+        };
+        if let Err(error) = app_handle.emit(AUDIO_EVENT_NAME, event) {
+            eprintln!("[audio] failed to emit lifecycle event: {error}");
+        }
+    }
+
+    fn emit(&self, voice: &Voice, event_type: AudioEventType, reason: Option<AudioEventReason>) {
+        Self::emit_to(&self.app_handle, voice, event_type, reason);
+    }
+
+    fn emit_error_event(&self, track: Track, key: &str, playback_id: u64, message: String) {
+        let event = AudioEvent {
+            event_type: AudioEventType::Error,
+            track: match track { Track::Bgm => AudioEventTrack::Bgm, Track::Dialogue => AudioEventTrack::Dialogue, Track::Sfx(_) => AudioEventTrack::Sfx },
+            key: key.to_owned(), playback_id, timestamp: timestamp_ms(), reason: None,
+            message: Some(message),
+        };
+        if let Err(error) = self.app_handle.emit(AUDIO_EVENT_NAME, event) {
+            eprintln!("[audio] failed to emit error event: {error}");
+        }
+    }
+
+
+    fn apply_voice_pause(app_handle: &AppHandle, voice: &mut Voice, paused: bool) {
+        if voice.paused == paused { return; }
+        voice.paused = paused;
+        if paused {
+            voice.handle.pause(Tween::default());
+            Self::emit_to(app_handle, voice, AudioEventType::Pause, None);
+        } else {
+            voice.handle.resume(Tween::default());
+            Self::emit_to(app_handle, voice, AudioEventType::Resume, None);
         }
     }
 
@@ -394,42 +494,58 @@ impl KiraBackend {
 
     fn stop(&mut self, track: Track) {
         match track {
-            Track::Bgm => if let Some(mut v) = self.bgm.take() { v.handle.stop(Tween::default()); },
-            Track::Dialogue => if let Some(mut v) = self.dialogue.take() { v.handle.stop(Tween::default()); },
-            Track::Sfx(_) => { for (_, mut v) in self.sfx.drain(..) { v.handle.stop(Tween::default()); } }
+            Track::Bgm => if let Some(mut v) = self.bgm.take() {
+                v.handle.stop(Tween::default());
+                self.emit(&v, AudioEventType::Stop, Some(AudioEventReason::Manual));
+            },
+            Track::Dialogue => if let Some(mut v) = self.dialogue.take() {
+                v.handle.stop(Tween::default());
+                self.emit(&v, AudioEventType::Stop, Some(AudioEventReason::Manual));
+            },
+            Track::Sfx(_) => {
+                let app_handle = &self.app_handle;
+                for (_, mut v) in self.sfx.drain(..) {
+                    v.handle.stop(Tween::default());
+                    Self::emit_to(app_handle, &v, AudioEventType::Stop, Some(AudioEventReason::Manual));
+                }
+            }
         }
     }
 
     fn fade_out(&mut self, track: Track, ms: u64, _from: f32) {
-        if ms == 0 { return self.stop(track); }
+        if ms == 0 {
+            let app_handle = &self.app_handle;
+            match track {
+                Track::Bgm => if let Some(mut v) = self.bgm.take() { v.handle.stop(Tween::default()); Self::emit_to(app_handle, &v, AudioEventType::Stop, Some(AudioEventReason::Fade)); },
+                Track::Dialogue => if let Some(mut v) = self.dialogue.take() { v.handle.stop(Tween::default()); Self::emit_to(app_handle, &v, AudioEventType::Stop, Some(AudioEventReason::Fade)); },
+                Track::Sfx(_) => for (_, mut v) in self.sfx.drain(..) { v.handle.stop(Tween::default()); Self::emit_to(app_handle, &v, AudioEventType::Stop, Some(AudioEventReason::Fade)); },
+            }
+            return;
+        }
         let now = Instant::now();
         let duration = Duration::from_millis(ms);
         let fade_from_current = |voice: &mut Voice| {
             voice.fade = Some(Fade {
                 from: voice.gain, to: 0.0, started: now, duration, stop_when_done: true,
             });
+            voice.pending_stop_reason = Some(AudioEventReason::Fade);
         };
         match track {
-            Track::Bgm => if let Some(v) = &mut self.bgm { fade_from_current(v); },
-            Track::Dialogue => if let Some(v) = &mut self.dialogue { fade_from_current(v); },
-            Track::Sfx(_) => for (_, v) in &mut self.sfx { fade_from_current(v); }
+            Track::Bgm => if let Some(v) = &mut self.bgm { fade_from_current(v); Self::emit_to(&self.app_handle, v, AudioEventType::FadeStart, None); },
+            Track::Dialogue => if let Some(v) = &mut self.dialogue { fade_from_current(v); Self::emit_to(&self.app_handle, v, AudioEventType::FadeStart, None); },
+            Track::Sfx(_) => for (_, v) in &mut self.sfx { fade_from_current(v); Self::emit_to(&self.app_handle, v, AudioEventType::FadeStart, None); }
         }
     }
 
     fn set_pause_flags(&mut self) {
         let all = self.paused_all || self.lifecycle_paused;
-        if let Some(v) = &mut self.bgm {
-            if all || self.paused_bgm { v.handle.pause(Tween::default()); }
-            else { v.handle.resume(Tween::default()); }
-        }
-        if let Some(v) = &mut self.dialogue {
-            if all || self.paused_dialogue { v.handle.pause(Tween::default()); }
-            else { v.handle.resume(Tween::default()); }
-        }
-        for (_, v) in &mut self.sfx {
-            if all || self.paused_sfx { v.handle.pause(Tween::default()); }
-            else { v.handle.resume(Tween::default()); }
-        }
+        let bgm_paused = all || self.paused_bgm;
+        let dialogue_paused = all || self.paused_dialogue;
+        let sfx_paused = all || self.paused_sfx;
+        let app_handle = &self.app_handle;
+        if let Some(v) = &mut self.bgm { Self::apply_voice_pause(app_handle, v, bgm_paused); }
+        if let Some(v) = &mut self.dialogue { Self::apply_voice_pause(app_handle, v, dialogue_paused); }
+        for (_, v) in &mut self.sfx { Self::apply_voice_pause(app_handle, v, sfx_paused); }
     }
 
     fn has_active_fade(&self) -> bool {
@@ -439,42 +555,85 @@ impl KiraBackend {
             || self.retiring.iter().any(|v| v.fade.is_some())
     }
 
-    fn prune_finished_sfx(&mut self) {
-        #[cfg(debug_assertions)]
-        let before = self.sfx.len();
-        self.sfx.retain(|(_, voice)| !is_releasable(voice.handle.state()));
-        #[cfg(debug_assertions)]
-        if self.sfx.len() != before {
-            eprintln!(
-                "[audio] released {} finished sfx handle(s), live: {}",
-                before - self.sfx.len(),
-                self.sfx.len()
-            );
+    fn has_non_looping_voice(&self) -> bool {
+        self.bgm.as_ref().is_some_and(|v| !v.looping)
+            || self.dialogue.is_some()
+            || !self.sfx.is_empty()
+            || !self.retiring.is_empty()
+    }
+
+    fn finish_voice_to(app_handle: &AppHandle, voice: Voice) {
+        if let Some(reason) = voice.pending_stop_reason {
+            Self::emit_to(app_handle, &voice, AudioEventType::Stop, Some(reason));
+        } else {
+            Self::emit_to(app_handle, &voice, AudioEventType::End, Some(AudioEventReason::Natural));
         }
+    }
+
+    fn finish_voice(&self, voice: Voice) {
+        Self::finish_voice_to(&self.app_handle, voice);
     }
 
     fn tick(&mut self) {
         let now = Instant::now();
         if now.saturating_duration_since(self.last_fade_tick)
             < Duration::from_millis(FADE_FRAME_MS.saturating_sub(4))
-        {
-            return;
-        }
+        { return; }
         self.last_fade_tick = now;
-        self.prune_finished_sfx();
 
-        if self.bgm.as_mut().is_some_and(|v| advance_fade(v, now)) { self.bgm = None; }
-        if self.dialogue.as_mut().is_some_and(|v| advance_fade(v, now)) { self.dialogue = None; }
-        self.sfx.retain_mut(|(_, v)| !advance_fade(v, now));
-        let mut retiring = std::mem::take(&mut self.retiring);
-        retiring.retain_mut(|v| !advance_fade(v, now));
-        self.retiring = retiring;
+        let bgm_fade_end = self.bgm.as_ref().and_then(|v| v.fade).is_some_and(|f| f.progress(now) >= 1.0 && !f.stop_when_done);
+        if self.bgm.as_mut().is_some_and(|v| advance_fade(v, now)) {
+            if let Some(v) = self.bgm.take() { self.finish_voice(v); }
+        } else if bgm_fade_end {
+            if let Some(v) = &self.bgm { self.emit(v, AudioEventType::FadeEnd, None); }
+        }
+        let dialogue_fade_end = self.dialogue.as_ref().and_then(|v| v.fade).is_some_and(|f| f.progress(now) >= 1.0 && !f.stop_when_done);
+        if self.dialogue.as_mut().is_some_and(|v| advance_fade(v, now)) {
+            if let Some(v) = self.dialogue.take() { self.finish_voice(v); }
+        } else if dialogue_fade_end {
+            if let Some(v) = &self.dialogue { self.emit(v, AudioEventType::FadeEnd, None); }
+        }
+        let app_handle = &self.app_handle;
+        let mut active_sfx = Vec::with_capacity(self.sfx.len());
+        for (id, mut voice) in self.sfx.drain(..) {
+            let fade_end = voice.fade.is_some_and(|f| f.progress(now) >= 1.0 && !f.stop_when_done);
+            if advance_fade(&mut voice, now) {
+                Self::finish_voice_to(app_handle, voice);
+            } else if is_releasable(voice.handle.state()) {
+                Self::finish_voice_to(app_handle, voice);
+            } else {
+                if fade_end { Self::emit_to(app_handle, &voice, AudioEventType::FadeEnd, None); }
+                active_sfx.push((id, voice));
+            }
+        }
+        self.sfx = active_sfx;
+
+        let mut active_retiring = Vec::with_capacity(self.retiring.len());
+        for mut voice in self.retiring.drain(..) {
+            if advance_fade(&mut voice, now) {
+                Self::finish_voice_to(app_handle, voice);
+            } else if is_releasable(voice.handle.state()) {
+                Self::finish_voice_to(app_handle, voice);
+            } else {
+                active_retiring.push(voice);
+            }
+        }
+        self.retiring = active_retiring;
+
+        if self.bgm.as_ref().is_some_and(|v| is_releasable(v.handle.state())) {
+            if let Some(v) = self.bgm.take() { Self::finish_voice_to(app_handle, v); }
+        }
+        if self.dialogue.as_ref().is_some_and(|v| is_releasable(v.handle.state())) {
+            if let Some(v) = self.dialogue.take() { Self::finish_voice_to(app_handle, v); }
+        }
     }
+
+
 }
 
 impl AudioOutputBackend for KiraBackend {
     fn load(&mut self, track: Track, key: String, bytes: Vec<u8>) -> Result<(), String> { KiraBackend::load(self, track, key, bytes) }
-    fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, fade: Option<(u64, f32, f32)>) -> Result<(), String> { KiraBackend::play(self, track, key, bytes, fade) }
+    fn play(&mut self, track: Track, key: String, bytes: Vec<u8>, looping: bool, playback_id: u64, fade: Option<(u64, f32, f32)>) -> Result<(), String> { KiraBackend::play(self, track, key, bytes, looping, playback_id, fade) }
     fn stop(&mut self, track: Track) { KiraBackend::stop(self, track); }
     fn set_volume(&mut self, track: Track, volume: f32) { KiraBackend::set_volume(self, track, volume); }
     fn fade_out(&mut self, track: Track, ms: u64, from: f32) { KiraBackend::fade_out(self, track, ms, from); }
@@ -484,8 +643,10 @@ impl AudioOutputBackend for KiraBackend {
         self.set_pause_flags();
     }
     fn set_lifecycle_paused(&mut self, paused: bool) { self.lifecycle_paused = paused; self.set_pause_flags(); }
-    fn needs_tick(&self) -> bool { self.has_active_fade() }
-    fn has_live_sfx(&self) -> bool { !self.sfx.is_empty() }
+    fn needs_tick(&self) -> bool { self.has_active_fade() || self.has_non_looping_voice() }
+    fn emit_error(&self, track: Track, key: &str, playback_id: u64, message: String) {
+        self.emit_error_event(track, key, playback_id, message);
+    }
     fn tick(&mut self) { KiraBackend::tick(self); }
 }
 
@@ -496,8 +657,6 @@ fn run_worker<B: AudioOutputBackend>(rx: Receiver<Command>, mut backend: B) {
         backend.tick();
         let timeout = if backend.needs_tick() {
             Duration::from_millis(FADE_POLL_MS)
-        } else if backend.has_live_sfx() {
-            Duration::from_millis(SFX_SWEEP_MS)
         } else {
             IDLE_POLL
         };
@@ -510,19 +669,31 @@ fn run_worker<B: AudioOutputBackend>(rx: Receiver<Command>, mut backend: B) {
 }
 
 fn handle_command<B: AudioOutputBackend>(backend: &mut B, command: Command) {
-    let (reply, result) = match command {
-        Command::Load(track, key, bytes, reply) => (reply, backend.load(track, key, bytes)),
-        Command::Play(track, key, bytes, reply) => (reply, backend.play(track, key, bytes, None)),
-        Command::Stop(track, reply) => { backend.stop(track); (reply, Ok(())) },
-        Command::SetVolume(track, volume, reply) => { backend.set_volume(track, volume); (reply, Ok(())) },
-        Command::FadePlay(track, key, bytes, ms, from, to, reply) => (reply, backend.play(track, key, bytes, Some((ms, from, to)))),
-        Command::FadeOut(track, ms, from, reply) => { backend.fade_out(track, ms, from); (reply, Ok(())) },
-        Command::PauseAll(reply) => { backend.set_pause_all(true); (reply, Ok(())) },
-        Command::ResumeAll(reply) => { backend.set_pause_all(false); (reply, Ok(())) },
-        Command::Pause(track, reply) => { backend.set_pause(track, true); (reply, Ok(())) },
-        Command::Resume(track, reply) => { backend.set_pause(track, false); (reply, Ok(())) },
-        Command::Lifecycle(paused, reply) => { backend.set_lifecycle_paused(paused); (reply, Ok(())) }
+    let (reply, result, error_context) = match command {
+        Command::Load(track, key, bytes, reply) => {
+            let result = backend.load(track, key.clone(), bytes);
+            (reply, result, Some((track, key, 0)))
+        }
+        Command::Play(track, key, bytes, looping, playback_id, reply) => {
+            let result = backend.play(track, key.clone(), bytes, looping, playback_id, None);
+            (reply, result, Some((track, key, playback_id)))
+        }
+        Command::Stop(track, reply) => { backend.stop(track); (reply, Ok(()), None) },
+        Command::SetVolume(track, volume, reply) => { backend.set_volume(track, volume); (reply, Ok(()), None) },
+        Command::FadePlay(track, key, bytes, looping, playback_id, ms, from, to, reply) => {
+            let result = backend.play(track, key.clone(), bytes, looping, playback_id, Some((ms, from, to)));
+            (reply, result, Some((track, key, playback_id)))
+        }
+        Command::FadeOut(track, ms, from, reply) => { backend.fade_out(track, ms, from); (reply, Ok(()), None) },
+        Command::PauseAll(reply) => { backend.set_pause_all(true); (reply, Ok(()), None) },
+        Command::ResumeAll(reply) => { backend.set_pause_all(false); (reply, Ok(()), None) },
+        Command::Pause(track, reply) => { backend.set_pause(track, true); (reply, Ok(()), None) },
+        Command::Resume(track, reply) => { backend.set_pause(track, false); (reply, Ok(()), None) },
+        Command::Lifecycle(paused, reply) => { backend.set_lifecycle_paused(paused); (reply, Ok(()), None) }
     };
+    if let (Err(error), Some((track, key, playback_id))) = (&result, error_context) {
+        backend.emit_error(track, &key, playback_id, error.clone());
+    }
     let _ = reply.send(result);
 }
 

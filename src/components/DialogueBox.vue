@@ -6,12 +6,19 @@ const isDisplay = ref<boolean>(true);
 const name = ref<string>("Name");
 const lastName = ref<string>("Last");
 const characterExpressions = ref<string>("");
+const logo = ref<string>("")
 const text = ref<string>("Text dialogue");
 
 const displayVar = computed(() => (isDisplay.value ? "flex" : "none"));
 
 onMounted(() => {
-  characterExpressions.value = getKV("logo").value!;
+  if (getKV("logo")){
+    characterExpressions.value = getKV("logo").value!;
+  } else {
+    characterExpressions.value = ""
+  }
+  
+  logo.value = getKV("logo").value!;
 });
 
 </script>
@@ -23,7 +30,10 @@ onMounted(() => {
     }"
   >
     <div class="chacarter">
-      <img :src="characterExpressions" class="characterExpressions" />
+      <div class="r">
+        <img :src="characterExpressions" class="characterExpressions">
+        <img :src="logo" class="logo" />
+      </div>
     </div>
     <div class="content">
       <div class="names">
@@ -48,10 +58,26 @@ onMounted(() => {
 
 .chacarter {
   height: 100%;
-}
+  width: 15%;
 
-.characterExpressions {
-  height: 80%;
+  .r{
+    position: relative;
+    height: 100%;
+    width: 100%;
+    > *{
+      height: 80%;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+    .characterExpressions {
+      z-index: 50;
+    }
+    
+    .logo {
+      height: 80%;
+    }
+  }
 }
 
 .content{

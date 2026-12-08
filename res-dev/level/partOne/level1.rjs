@@ -1,13 +1,53 @@
+import { Murasame } from "../character/Murasame.rjs"
 
+branch1 = {
 
-
-
-
-
-
-
-
+}
 
 export main {
-  loadback = ""
+  init = {
+    background = {
+      audio = "audio/res.ogg",
+      image = "image/main.jpg"
+    },
+    title = "Level1",
+    character = Murasame.imageList[0]
+  },
+  MainStoryline = [
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "这是一段测试文本",
+      per = [
+        {
+          types = "upAudio",
+          target = "audio/level1.ogg",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeRight",
+          endFunc = "SwipeLeft"
+        }
+      ],
+      suffix = [
+        {
+          types = "upAudio",
+          target = "audio/res.ogg",
+          startFunc = "play",
+          endFunc = "stop"
+        },
+        {
+          types = "upBackground",
+          target = "image/main.jpg",
+          startFunc = "FragmentLeft",
+          endFunc = "SwipeUp"
+        }
+      ]
+    }
+  ]
 }
+
