@@ -6,15 +6,12 @@ import type { Settings } from "@/types/config/settings";
 import type { InitConfig } from "@/types/config/init";
 import { playFadeInOut } from "@/utils/animations";
 import { AudioPlayer } from "@/utils/audioPlayer";
-import { FileAPI } from "@/utils/fileAPI";
 import { getKV } from "@/utils/kvStore";
 import { useGoToRouter } from "@/utils/router";
-import { useKVStore } from "@/stores/kv";
 
 const TContent = ref<HTMLImageElement>();
 const backgroundImage = getKV("mainBackgroundImageUrl");
 const { goToRouter } = useGoToRouter()
-const kv = useKVStore()
 
 const init = async (): Promise<void> => {
   if (!TContent.value) {
@@ -22,10 +19,10 @@ const init = async (): Promise<void> => {
   }
 
   try {
-    const settings = await FileAPI.readConfig<Settings>("config/settings.json");
+    const settings = getKV<Settings>("settings").value;
     const initConfig = getKV<InitConfig>("mainPageConfig");
     const music = settings?.audio?.music;
-    kv.set("settings",settings);
+    
 
     if (music?.isPlay) {
       if (!initConfig?.value!.backgroundMusic) {

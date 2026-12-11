@@ -430,7 +430,7 @@ impl KiraBackend {
             Track::Dialogue => if let Some(current) = &self.dialogue { emit_started(current); },
             Track::Sfx(id) => if let Some((_, current)) = self.sfx.iter().find(|(instance_id, _)| *instance_id == id) { emit_started(current); },
         }
-        drop(emit_started);
+        // drop(emit_started);
         self.set_pause_flags();
         Ok(())
     }

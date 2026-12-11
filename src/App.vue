@@ -3,6 +3,7 @@ import { onMounted, ref, nextTick } from "vue";
 import { RouterView } from "vue-router";
 
 import type { InitConfig } from "@/types/config/init";
+import type { Settings } from "@/types/config/settings";
 import { useKVStore } from "@/stores/kv";
 import { FileAPI } from "@/utils/fileAPI";
 import { playFadeInOut } from "@/utils/animations";
@@ -68,6 +69,7 @@ const loadRes = async (): Promise<void> => {
   AudioPlayer.bgm.queue.addMany([(initConfig as InitConfig).backgroundMusic]);
   AudioPlayer.bgm.queue.loadAll();
 
+  kv.set("settings",(await FileAPI.readConfig<Settings>("config/settings.json")));
   askv("mainBackgroundImageUrl",(initConfig as InitConfig).backgroundImage);
   askv("logo","image/logo.png")
 };
@@ -203,4 +205,15 @@ textarea {
   text-align: inherit;
 }
 
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: #85bde3;
+  accent-color: #fff;
+  border-radius: 50px;
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
 </style>

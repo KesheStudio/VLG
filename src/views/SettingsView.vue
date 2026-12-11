@@ -1,10 +1,11 @@
 <script lang="ts" setup>
 import { RouterView } from "vue-router";
-import { onMounted, ref } from "vue";
+import { onMounted, ref, provide } from "vue";
 import { playFadeInOut } from "@/utils/animations";
 import { useGoToRouter } from "@/utils/router";
 
 const TContent = ref<HTMLImageElement>();
+const aboutContent = ref<string>("")
 const { goToRouter, replace, back } = useGoToRouter();
 const init = async (): Promise<void> => {
   if (!TContent.value) {
@@ -15,6 +16,12 @@ const init = async (): Promise<void> => {
     autoHide: false,
   });
 };
+
+const changeAbout = (t:string) => {
+  aboutContent.value = t
+}
+
+provide("changeAbout",changeAbout)
 
 onMounted(async () => {
   await init();
@@ -34,6 +41,10 @@ onMounted(async () => {
       <RouterView />
     </div>
     <div class="footer">
+      <div class="about">
+        <h1>功能介绍</h1>
+        <span>{{ aboutContent }}</span>
+      </div>
       <button @click="goToRouter('/')">返回标题画面</button>
       <button @click="back()">返回上个画面</button>
       <button>恢复默认设置</button>

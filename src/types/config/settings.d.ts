@@ -1,8 +1,8 @@
 interface AudioConfigItem {
   isPlay:boolean;
+  volume:number
   isFadePlay?:boolean;
   fadeTime?:number;
-  volume:number
 }
 
 interface AudioConfig {
