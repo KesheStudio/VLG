@@ -3,8 +3,8 @@
     "music": {
       "isPlay": false,
       "isFadePlay":true,
-      "fadeTime":3000,
-      "volume": 0.5
+      "fadeTime":3000, 
+      "volume": 1
     },
     "dialogue": {
       "isPlay": true,
@@ -15,5 +15,8 @@
       "volume": 1
     }
   },
-  "dialogue":{}
+  "confirm":{},
+  "display":{},
+  "game":{},
+  "text":{}
 }
