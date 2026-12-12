@@ -4,7 +4,6 @@ mod invoke;
 use tauri::Manager;
 use utils::audio::AudioPlayer;
 use utils::init::init;
-use invoke::unlooked::{is_unlooked};
 use invoke::exit::exit;
 use invoke::read::{read, read_rjs};
 use invoke::audio::{
@@ -27,7 +26,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
-            is_unlooked,
             exit,
             read, read_rjs,
             loadBgm, loadDialogue, loadSfx,

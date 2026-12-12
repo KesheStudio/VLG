@@ -206,14 +206,54 @@ textarea {
 }
 
 input[type="range"] {
-  -webkit-appearance: none;
   appearance: none;
-  background: #85bde3;
-  accent-color: #fff;
-  border-radius: 50px;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 0.4em;
+  background: var(--line);
+  border-radius: 0.2em;
+  outline: none;
+  cursor: pointer;
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 50%;
+    background: var(--menu-bg);
+    border: 0.1em solid #fff;
+    box-shadow: 0 0.1em 0.3em rgba(0, 0, 0, 0.2);
+    transition: transform 0.1s;
+  }
+
+  &::-moz-range-thumb {
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 50%;
+    background: var(--menu-bg);
+    border: 0.1em solid #fff;
+    box-shadow: 0 0.1em 0.3em rgba(0, 0, 0, 0.2);
+    transition: transform 0.1s;
+  }
+
+  &:active::-webkit-slider-thumb {
+    transform: scale(1.15);
+  }
+  &:active::-moz-range-thumb {
+    transform: scale(1.15);
+  }
+
   &:disabled {
-    opacity: 0.4;
     cursor: not-allowed;
+    background: #e0e0e0;
+
+    &::-webkit-slider-thumb {
+      background: #aaa;
+    }
+    &::-moz-range-thumb {
+      background: #aaa;
+    }
   }
 }
 </style>

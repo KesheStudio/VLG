@@ -2,7 +2,7 @@
 
 <template>
   <div class="CTContent">
-    Base
+    <!-- 从文字设置页面抽离UI相关设置到此 -->
   </div>
 </template>
 
