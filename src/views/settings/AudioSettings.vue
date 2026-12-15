@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, inject } from "vue";
+import { ref, inject, watchEffect } from "vue";
 import type { Settings } from "@/types/config/settings";
 import { getKV } from "@/utils/kvStore";
 
@@ -16,6 +16,23 @@ const dialogueVolume = ref<number>(settings.value?.audio.dialogue.volume!);
 
 const sfxPlay = ref<boolean>(settings.value?.audio.sfx.isPlay!);
 const sfxVolume = ref<number>(settings.value?.audio.sfx.volume!);
+
+watchEffect(() => {
+  const s = settings.value;
+  if (!s) return;
+
+  s.audio.music.isPlay = musicPlay.value;
+  s.audio.music.isFadePlay = musicFade.value;
+  s.audio.music.volume = musicVolume.value;
+  s.audio.music.fadeTime = musicFadeTime.value;
+
+  s.audio.dialogue.isPlay = dialoguePlay.value;
+  s.audio.dialogue.volume = dialogueVolume.value;
+
+  s.audio.sfx.isPlay = sfxPlay.value;
+  s.audio.sfx.volume = sfxVolume.value;
+});
+
 
 const changePlay = (
   g: "music" | "dialogue" | "sfx",
@@ -42,6 +59,7 @@ const changePlay = (
       break;
   }
 };
+
 </script>
 
 <template>

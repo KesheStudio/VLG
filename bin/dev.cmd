@@ -1,5 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
+
 chcp 65001 >nul
 title VLG One-Click Dev
 
@@ -11,6 +12,45 @@ set "RED=%ESC%[31m"
 set "GREEN=%ESC%[32m"
 set "YELLOW=%ESC%[33m"
 set "RESET=%ESC%[0m"
+
+set "CMD_PID="
+for /f "tokens=*" %%a in ('powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId" 2^>nul') do (
+    set "CMD_PID=%%a"
+)
+
+set "GUARD_TITLE="
+if not defined CMD_PID (
+    set "GUARD_TITLE=VLG_Dev_%RANDOM%_%RANDOM%"
+    title !GUARD_TITLE!
+)
+
+set "APP_DATA_DIR=%APPDATA%\cn.czgrzx.vlg"
+set "GUARD_PS1=%TEMP%\vlg_guard_%RANDOM%_%RANDOM%.ps1"
+
+(
+  echo $ErrorActionPreference = 'SilentlyContinue'
+  echo $cmdPid = '%CMD_PID%'
+  echo $title  = '%GUARD_TITLE%'
+  echo $target = '%APP_DATA_DIR%'
+  echo while ^($true^) {
+  echo   Start-Sleep -Seconds 1
+  echo   $alive = $false
+  echo   if ^($cmdPid -match '^[0-9]+$'^) {
+  echo     if ^(Get-Process -Id ^[int^]$cmdPid -ErrorAction SilentlyContinue^) { $alive = $true }
+  echo   } elseif ^($title^) {
+  echo     $p = Get-Process -Name cmd -ErrorAction SilentlyContinue ^| Where-Object { $_.MainWindowTitle -like "*$title*" }
+  echo     if ^($p^) { $alive = $true }
+  echo   }
+  echo   if ^(-not $alive^) { break }
+  echo }
+  echo Start-Sleep -Seconds 2
+  echo Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+  echo Start-Sleep -Seconds 2
+  echo Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+  echo Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+) > "%GUARD_PS1%"
+
+powershell -NoProfile -Command "Start-Process -FilePath powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','%GUARD_PS1%') -WindowStyle Hidden" >nul 2>&1
 
 set "ROOT=%~dp0.."
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
@@ -99,7 +139,7 @@ if %CODE%==0 echo   OK
 
 if %CODE%==0 if "%MODE%"=="android" (
     echo [Check] Android environment: SDK / NDK / JDK / Devices / Symlink
-    
+
     if defined ANDROID_HOME (
         set "SDK_PATH=%ANDROID_HOME%"
     ) else if defined ANDROID_SDK_ROOT (
@@ -120,7 +160,7 @@ if %CODE%==0 if "%MODE%"=="android" (
             echo   Ensure "NDK (Side by side)" version 27.2.12479018 is installed.
             set "CODE=1"
         )
-        
+
         set "ADB_PATH=!SDK_PATH!\platform-tools\adb.exe"
         if not exist "!ADB_PATH!" (
             echo %RED%[ERROR] adb not found at: !ADB_PATH!%RESET%
@@ -142,13 +182,13 @@ if %CODE%==0 if "%MODE%"=="android" (
             set "CODE=1"
         )
     )
-    
+
     if !CODE!==0 (
         set "HAS_DEVICE=0"
         for /f "skip=1 tokens=2" %%A in ('"!ADB_PATH!" devices 2^>nul') do (
             if "%%A"=="device" set "HAS_DEVICE=1"
         )
-        
+
         if !HAS_DEVICE! equ 0 (
             echo %RED%[ERROR] No online Android devices found.%RESET%
             set "EMU_PATH=!SDK_PATH!\emulator\emulator.exe"
@@ -175,8 +215,8 @@ if %CODE%==0 if "%MODE%"=="android" (
             echo   Symlink permission: OK
         ) else (
             echo %YELLOW%[Warning] Failed to create test symlink.%RESET%
-            echo   Tauri requires symlinks for .so packaging. If build fails with 
-            echo   "Creation symbolic link is not allowed", follow README 9.3 
+            echo   Tauri requires symlinks for .so packaging. If build fails with
+            echo   "Creation symbolic link is not allowed", follow README 9.3
             echo   or run this script as Administrator.
         )
     )
@@ -215,15 +255,18 @@ if "%MODE%"=="desktop" (
     echo   App window will appear upon success. Close window or Ctrl+C to exit.
     call npm run tauri dev
     set "CODE=!ERRORLEVEL!"
+    call :CleanupAppData
 ) else (
     if "!DEVICE!"=="" (
         call :WriteStep "[3/3] Starting Android Dev Mode (Auto-select device)..."
         call npm run tauri android dev
         set "CODE=!ERRORLEVEL!"
+        call :CleanupAppData
     ) else (
         call :WriteStep "[3/3] Starting Android Dev Mode (Device: !DEVICE!)..."
         call npm run tauri android dev !DEVICE!
         set "CODE=!ERRORLEVEL!"
+        call :CleanupAppData
     )
 )
 popd
@@ -260,6 +303,16 @@ exit /b %CODE%
 :WriteStep
 echo.
 echo %CYAN%%~1%RESET%
+goto :eof
+
+:CleanupAppData
+if exist "%APP_DATA_DIR%" (
+    rd /s /q "%APP_DATA_DIR%" 2>nul
+    if exist "%APP_DATA_DIR%" (
+        timeout /t 2 /nobreak >nul
+        rd /s /q "%APP_DATA_DIR%" 2>nul
+    )
+)
 goto :eof
 
 :ShowUsage
