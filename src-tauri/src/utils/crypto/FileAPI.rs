@@ -75,7 +75,6 @@ fn ensure_existing_path_inside(root: &Path, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Read a resource from app_data_dir. Decryption, when requested, happens only in memory.
 pub fn read_resource<R: Runtime>(
     app: &AppHandle<R>,
     relative_path: &str,
@@ -92,7 +91,6 @@ pub fn read_resource<R: Runtime>(
     }
 }
 
-/// Read a plaintext JSON resource from app_data_dir.
 pub fn read_json_resource<R: Runtime>(
     app: &AppHandle<R>,
     relative_path: &str,
@@ -102,7 +100,6 @@ pub fn read_json_resource<R: Runtime>(
         .map_err(|e| format!("JSON resource '{}' is invalid: {e}", relative_path))
 }
 
-/// Write plaintext bytes into app_data_dir. Existing files are replaced atomically.
 pub fn write_resource<R: Runtime>(
     app: &AppHandle<R>,
     relative_path: &str,
@@ -152,7 +149,6 @@ pub fn write_resource<R: Runtime>(
     result
 }
 
-/// Serialize a JSON value and write it as plaintext UTF-8.
 pub fn write_json_resource<R: Runtime>(
     app: &AppHandle<R>,
     relative_path: &str,
@@ -195,7 +191,7 @@ fn copy_one_file(
             if metadata.file_type().is_symlink() || !metadata.is_file() {
                 return Err(format!("destination exists but is not a regular file: '{}'", destination.display()));
             }
-            return Ok(()); // Never overwrite user data or previously copied files.
+            return Ok(());
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("cannot inspect destination '{}': {error}", destination.display())),
@@ -244,7 +240,6 @@ fn copy_listed_entry(
     ensure_source_inside(resource_root, &source)?;
 
     if metadata.is_file() {
-        // user.json is the completion marker and must never be copied from the package.
         if relative == Path::new(INIT_MARKER_PATH) {
             return Ok(());
         }
@@ -298,8 +293,6 @@ fn copy_listed_entry(
     Ok(())
 }
 
-/// Copy only paths listed in config/init.res.list.json. File bytes are copied unchanged.
-/// config/user.json is created last and acts as the successful-initialization marker.
 pub fn initialize_resources<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let data_root = app.path().app_data_dir()
         .map_err(|e| format!("cannot resolve application data directory: {e}"))?;
@@ -339,7 +332,6 @@ pub fn initialize_resources<R: Runtime>(app: &AppHandle<R>) -> Result<(), String
         copy_listed_entry(&canonical_resource_root, &data_root, &relative)?;
     }
 
-    // The marker is deliberately the final write. Any previous error leaves it absent.
     let marker_parent = marker.parent()
         .ok_or_else(|| "cannot resolve initialization marker directory".to_string())?;
     fs::create_dir_all(marker_parent)

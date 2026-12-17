@@ -44,7 +44,7 @@ const playAnimationSequence = async () => {
 
 const init = async (): Promise<void> => {
   try {
-    initConfig = await FileAPI.readConfig<InitConfig>("config/mainPage.json");
+    initConfig = await FileAPI.readJson<InitConfig>("config/mainPage.json");
     kv.set("mainPageConfig", initConfig);
 
     const loadingUrl = (
@@ -69,7 +69,7 @@ const loadRes = async (): Promise<void> => {
   AudioPlayer.bgm.queue.addMany([(initConfig as InitConfig).backgroundMusic]);
   AudioPlayer.bgm.queue.loadAll();
 
-  kv.set("settings",(await FileAPI.readConfig<Settings>("config/settings.json")));
+  kv.set("settings",(await FileAPI.readJson<Settings>("config/settings.json")));
   askv("mainBackgroundImageUrl",(initConfig as InitConfig).backgroundImage);
   askv("logo","image/logo.png")
 };

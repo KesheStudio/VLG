@@ -12,6 +12,10 @@ export class FileAPI {
     return invoke<ArrayBuffer>("read", { path, requiresDecrypt });
   }
 
+  static async readJson<T = unknown>(path: string): Promise<T> {
+    return invoke<T>("read_json", { path });
+  }
+
   static async readAsBlobUrl(
     path: string,
     mime?: MimeType,
@@ -21,27 +25,24 @@ export class FileAPI {
     return new BlobUrl(buf, mime ?? mimeFromPath(path));
   }
 
-  static async readRjs(path: string,jsonDecrypt:boolean = false): Promise<string> {
-    return invoke<string>("read_rjs", { path,jsonDecrypt:jsonDecrypt });
+  static async readRjs(path: string, jsonDecrypt = false): Promise<string> {
+    return invoke<string>("read_rjs", { path, jsonDecrypt });
   }
 
-  static async readRjsAs<T>(path: string,jsonDecrypt:boolean = false): Promise<T> {
-    const jsonStr = await invoke<string>("read_rjs", { path,jsonDecrypt:jsonDecrypt });
+  static async readRjsAs<T>(path: string, jsonDecrypt = false): Promise<T> {
+    const jsonStr = await this.readRjs(path, jsonDecrypt);
     return JSON.parse(jsonStr) as T;
   }
 
-  static async readConfig<T>(path: string): Promise<T> {
-    try {
-      const bytes = await invoke<number[]>("read", {
-        path,
-        requiresDecrypt: false,
-      });
-      const jsonStr = new TextDecoder("utf-8", { fatal: true }).decode(
-        new Uint8Array(bytes),
-      );
-      return JSON.parse(jsonStr) as T;
-    } catch (e) {
-      throw new Error(`[readConfig] 解析配置文件 "${path}" 失败: ${e}`);
-    }
+  static async write(
+    path: string,
+    data: ArrayBuffer | Uint8Array,
+  ): Promise<void> {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    return invoke<void>("write", { path, data: Array.from(bytes) });
+  }
+
+  static async writeJson<T>(path: string, data: T): Promise<void> {
+    return invoke<void>("write_json", { path, data });
   }
 }
