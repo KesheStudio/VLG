@@ -27,7 +27,7 @@ fn load_window_config<R: Runtime>(app: &AppHandle<R>) -> Result<WindowConfig, St
 }
 
 pub fn init<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    // Every launch checks config/user.json; initialization is skipped when it exists.
+    // 桌面端直接使用打包资源；安卓端在首次启动时把 APK 资源解包到应用数据目录。
     initialize_resources(&app)?;
     let config = load_window_config(&app)?;
     let window = app.get_webview_window("main")

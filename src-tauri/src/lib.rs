@@ -67,6 +67,7 @@ pub fn run() {
             app.manage(audio_players);
             if let Err(error) = init(app.handle().clone()) {
                 eprintln!("Failed to initialize the window: {error}");
+                return Err(std::io::Error::other(error).into());
             }
             Ok(())
         })

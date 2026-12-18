@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{Read, Write},
+    io::Write,
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -9,9 +9,13 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::decrypt;
+#[cfg(target_os = "android")]
+use super::android_assets;
 
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+#[cfg(target_os = "android")]
 const INIT_LIST_PATH: &str = "config/init.res.list.json";
+#[cfg(target_os = "android")]
 const INIT_MARKER_PATH: &str = "config/user.json";
 
 fn validate_relative_path(relative_path: &str) -> Result<PathBuf, String> {
@@ -50,15 +54,30 @@ fn reject_symlink_components(root: &Path, relative: &Path) -> Result<(), String>
     Ok(())
 }
 
+/// 资源读写根目录。
+///
+/// 打包资源能被原地修改的平台（桌面端）直接使用资源目录，不做解包拷贝；
+/// 安卓的 APK 资源只读，必须先把资源解包到应用数据目录再读写。
+#[cfg(not(target_os = "android"))]
+fn data_root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .resource_dir()
+        .map_err(|e| format!("cannot resolve packaged resource directory: {e}"))
+}
+
+#[cfg(target_os = "android")]
+fn data_root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|e| format!("cannot resolve application data directory: {e}"))
+}
+
 fn resolve_data_path<R: Runtime>(
     app: &AppHandle<R>,
     relative_path: &str,
 ) -> Result<(PathBuf, PathBuf), String> {
     let relative = validate_relative_path(relative_path)?;
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("cannot resolve application data directory: {e}"))?;
+    let root = data_root(app)?;
     let path = root.join(&relative);
     reject_symlink_components(&root, &relative)?;
     Ok((root, path))
@@ -159,26 +178,113 @@ pub fn write_json_resource<R: Runtime>(
     write_resource(app, relative_path, &bytes)
 }
 
+/// 桌面端打包资源可原地修改，直接使用，不做任何拷贝。
+#[cfg(not(target_os = "android"))]
+pub fn initialize_resources<R: Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+    Ok(())
+}
+
+/// 安卓的 APK 资源只读，首次启动时解包到应用数据目录。
+#[cfg(target_os = "android")]
+pub fn initialize_resources<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let data_root = app.path().app_data_dir()
+        .map_err(|e| format!("cannot resolve application data directory: {e}"))?;
+    let marker = data_root.join(INIT_MARKER_PATH);
+
+    // 只有全部文件都复制成功才会写入该标记，避免半成品被当成初始化完成。
+    match fs::symlink_metadata(&marker) {
+        Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => return Ok(()),
+        Ok(_) => return Err(format!("initialization marker exists but is not a regular file: '{}'", marker.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("cannot inspect initialization marker '{}': {error}", marker.display())),
+    }
+
+    let entries = read_init_list()?;
+
+    fs::create_dir_all(&data_root)
+        .map_err(|e| format!("cannot create application data directory '{}': {e}", data_root.display()))?;
+
+    for entry in entries {
+        let relative = validate_init_entry(&entry)?;
+        if relative == Path::new(INIT_MARKER_PATH) {
+            continue;
+        }
+        copy_asset_entry(&data_root, &relative)?;
+    }
+
+    let marker_parent = marker.parent()
+        .ok_or_else(|| "cannot resolve initialization marker directory".to_string())?;
+    fs::create_dir_all(marker_parent)
+        .map_err(|e| format!("cannot create initialization marker directory: {e}"))?;
+    let mut marker_file = fs::OpenOptions::new().write(true).create_new(true).open(&marker)
+        .map_err(|e| format!("cannot create initialization marker '{}': {e}", marker.display()))?;
+    if let Err(error) = marker_file.write_all(b"{}")
+        .and_then(|_| marker_file.sync_all())
+    {
+        drop(marker_file);
+        let _ = fs::remove_file(&marker);
+        return Err(format!("cannot finalize initialization marker '{}': {error}", marker.display()));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
 fn validate_init_entry(value: &str) -> Result<PathBuf, String> {
     validate_relative_path(value).map_err(|_| {
         format!("invalid path '{value}' in {INIT_LIST_PATH}; only relative paths without '.' or '..' are allowed")
     })
 }
 
-fn ensure_source_inside(root: &Path, path: &Path) -> Result<(), String> {
-    let canonical = fs::canonicalize(path)
-        .map_err(|e| format!("cannot resolve packaged resource '{}': {e}", path.display()))?;
-    if !canonical.starts_with(root) {
-        return Err(format!("packaged resource escapes resource directory: '{}'", path.display()));
-    }
-    Ok(())
+#[cfg(target_os = "android")]
+fn read_init_list() -> Result<Vec<String>, String> {
+    let list_bytes = android_assets::read(Path::new(INIT_LIST_PATH))
+        .map_err(|e| format!("cannot read packaged resource initialization list '{INIT_LIST_PATH}': {e}"))?;
+    serde_json::from_slice(&list_bytes)
+        .map_err(|e| format!("packaged resource initialization list '{INIT_LIST_PATH}' is invalid JSON: {e}"))
 }
 
-fn copy_one_file(
-    source: &Path,
+/// 安卓上 APK 资源没有磁盘路径，只能通过 `AssetManager` 逐项展开并复制。
+#[cfg(target_os = "android")]
+fn copy_asset_entry(data_root: &Path, relative: &Path) -> Result<(), String> {
+    let destination = data_root.join(relative);
+    reject_symlink_components(data_root, relative)?;
+
+    let children = android_assets::list(relative)
+        .map_err(|e| format!("cannot list packaged resource '{}': {e}", relative.display()))?;
+    if !children.is_empty() {
+        match fs::symlink_metadata(&destination) {
+            Ok(existing) if existing.file_type().is_symlink() || !existing.is_dir() => {
+                return Err(format!("destination directory conflicts with an existing non-directory: '{}'", destination.display()));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(&destination)
+                    .map_err(|e| format!("cannot create destination directory '{}': {e}", destination.display()))?;
+            }
+            Err(error) => return Err(format!("cannot inspect destination '{}': {error}", destination.display())),
+        }
+        for child in children {
+            let child_relative = relative.join(child);
+            if child_relative == Path::new(INIT_MARKER_PATH) {
+                continue;
+            }
+            copy_asset_entry(data_root, &child_relative)?;
+        }
+        return Ok(());
+    }
+
+    // APK 资源不可能包含空目录或符号链接，列表为空即视为普通文件。
+    let data = android_assets::read(relative)
+        .map_err(|e| format!("cannot read packaged resource '{}': {e}", relative.display()))?;
+    write_new_file(&destination, data_root, relative, &data)
+}
+
+#[cfg(target_os = "android")]
+fn write_new_file(
     destination: &Path,
     data_root: &Path,
     relative: &Path,
+    data: &[u8],
 ) -> Result<(), String> {
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)
@@ -197,153 +303,18 @@ fn copy_one_file(
         Err(error) => return Err(format!("cannot inspect destination '{}': {error}", destination.display())),
     }
 
-    let mut input = fs::File::open(source)
-        .map_err(|e| format!("cannot open packaged file '{}': {e}", source.display()))?;
     let mut output = match fs::OpenOptions::new().write(true).create_new(true).open(destination) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
         Err(error) => return Err(format!("cannot create destination '{}': {error}", destination.display())),
     };
-    let copy_result = (|| -> Result<(), String> {
-        let mut buffer = [0u8; 64 * 1024];
-        loop {
-            let count = input.read(&mut buffer)
-                .map_err(|e| format!("cannot read packaged file '{}': {e}", source.display()))?;
-            if count == 0 { break; }
-            output.write_all(&buffer[..count])
-                .map_err(|e| format!("cannot write destination '{}': {e}", destination.display()))?;
-        }
-        output.sync_all()
-            .map_err(|e| format!("cannot flush destination '{}': {e}", destination.display()))?;
-        Ok(())
-    })();
-    if copy_result.is_err() {
+    let write_result = output
+        .write_all(data)
+        .and_then(|_| output.sync_all())
+        .map_err(|e| format!("cannot write destination '{}': {e}", destination.display()));
+    if write_result.is_err() {
         drop(output);
         let _ = fs::remove_file(destination);
     }
-    copy_result
-}
-
-fn copy_listed_entry(
-    resource_root: &Path,
-    data_root: &Path,
-    relative: &Path,
-) -> Result<(), String> {
-    let source = resource_root.join(relative);
-    let destination = data_root.join(relative);
-    reject_symlink_components(data_root, relative)?;
-    let metadata = fs::symlink_metadata(&source)
-        .map_err(|e| format!("listed packaged resource '{}' does not exist or cannot be inspected: {e}", source.display()))?;
-    if metadata.file_type().is_symlink() {
-        return Err(format!("symbolic links are not supported in packaged resources: '{}'", source.display()));
-    }
-    ensure_source_inside(resource_root, &source)?;
-
-    if metadata.is_file() {
-        if relative == Path::new(INIT_MARKER_PATH) {
-            return Ok(());
-        }
-        return copy_one_file(&source, &destination, data_root, relative);
-    }
-    if !metadata.is_dir() {
-        return Err(format!("listed resource is neither a regular file nor directory: '{}'", source.display()));
-    }
-
-    match fs::symlink_metadata(&destination) {
-        Ok(existing) if existing.file_type().is_symlink() || !existing.is_dir() => {
-            return Err(format!("destination directory conflicts with an existing non-directory: '{}'", destination.display()));
-        }
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            fs::create_dir_all(&destination)
-                .map_err(|e| format!("cannot create destination directory '{}': {e}", destination.display()))?;
-        }
-        Err(error) => return Err(format!("cannot inspect destination '{}': {error}", destination.display())),
-    }
-
-    let mut entries = fs::read_dir(&source)
-        .map_err(|e| format!("cannot list packaged directory '{}': {e}", source.display()))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("cannot read packaged directory '{}': {e}", source.display()))?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let name = entry.file_name();
-        let child_relative = relative.join(&name);
-        let child_source = entry.path();
-        let child_type = fs::symlink_metadata(&child_source)
-            .map_err(|e| format!("cannot inspect packaged resource '{}': {e}", child_source.display()))?;
-        if child_type.file_type().is_symlink() {
-            return Err(format!("symbolic links are not supported in packaged resources: '{}'", child_source.display()));
-        }
-        if child_type.is_dir() {
-            copy_listed_entry(resource_root, data_root, &child_relative)?;
-        } else if child_type.is_file() {
-            if child_relative != Path::new(INIT_MARKER_PATH) {
-                copy_one_file(
-                    &child_source,
-                    &data_root.join(&child_relative),
-                    data_root,
-                    &child_relative,
-                )?;
-            }
-        } else {
-            return Err(format!("unsupported packaged resource type: '{}'", child_source.display()));
-        }
-    }
-    Ok(())
-}
-
-pub fn initialize_resources<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let data_root = app.path().app_data_dir()
-        .map_err(|e| format!("cannot resolve application data directory: {e}"))?;
-    let marker = data_root.join(INIT_MARKER_PATH);
-
-    match fs::symlink_metadata(&marker) {
-        Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => return Ok(()),
-        Ok(_) => return Err(format!("initialization marker exists but is not a regular file: '{}'", marker.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("cannot inspect initialization marker '{}': {error}", marker.display())),
-    }
-
-    let resource_root = app.path().resource_dir()
-        .map_err(|e| format!("cannot resolve packaged resource directory: {e}"))?;
-    let canonical_resource_root = fs::canonicalize(&resource_root)
-        .map_err(|e| format!("cannot resolve packaged resource directory '{}': {e}", resource_root.display()))?;
-    let list_file = resource_root.join(INIT_LIST_PATH);
-    let list_metadata = fs::symlink_metadata(&list_file)
-        .map_err(|e| format!("cannot inspect resource initialization list '{}': {e}", list_file.display()))?;
-    if list_metadata.file_type().is_symlink() || !list_metadata.is_file() {
-        return Err(format!("resource initialization list must be a regular file: '{}'", list_file.display()));
-    }
-    ensure_source_inside(&canonical_resource_root, &list_file)?;
-    let list_bytes = fs::read(&list_file)
-        .map_err(|e| format!("cannot read resource initialization list '{}': {e}", list_file.display()))?;
-    let entries: Vec<String> = serde_json::from_slice(&list_bytes)
-        .map_err(|e| format!("resource initialization list '{}' is invalid JSON: {e}", list_file.display()))?;
-
-    fs::create_dir_all(&data_root)
-        .map_err(|e| format!("cannot create application data directory '{}': {e}", data_root.display()))?;
-
-    for entry in entries {
-        let relative = validate_init_entry(&entry)?;
-        if relative == Path::new(INIT_MARKER_PATH) {
-            continue;
-        }
-        copy_listed_entry(&canonical_resource_root, &data_root, &relative)?;
-    }
-
-    let marker_parent = marker.parent()
-        .ok_or_else(|| "cannot resolve initialization marker directory".to_string())?;
-    fs::create_dir_all(marker_parent)
-        .map_err(|e| format!("cannot create initialization marker directory: {e}"))?;
-    let mut marker_file = fs::OpenOptions::new().write(true).create_new(true).open(&marker)
-        .map_err(|e| format!("cannot create initialization marker '{}': {e}", marker.display()))?;
-    if let Err(error) = marker_file.write_all(b"{}")
-        .and_then(|_| marker_file.sync_all())
-    {
-        drop(marker_file);
-        let _ = fs::remove_file(&marker);
-        return Err(format!("cannot finalize initialization marker '{}': {error}", marker.display()));
-    }
-    Ok(())
+    write_result
 }

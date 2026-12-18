@@ -4938,7 +4938,9 @@ name = "vlg"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "jni 0.21.1",
  "kira",
+ "ndk-context",
  "serde",
  "serde_json",
  "tauri",

@@ -74,7 +74,7 @@ VLG/
 
 `src-tauri/src/lib.rs` 完成装配：
 
-- 插件：`tauri-plugin-opener`、`tauri-plugin-fs`（安卓资源读取依赖它）。
+- 插件：`tauri-plugin-opener`、`tauri-plugin-fs`。
 - 托管状态：`AudioPlayer`。
 - 命令：`read`、`read_rjs` 以及 `playBgm / stopBgm / setBgmVolume`、`playDialogue / stopDialogue / setDialogueVolume`、`playSfx / stopAllSfx / setSfxVolume`。
 - `setup`：调用 `utils::init::init`，读取 `config/window.json` 设置标题（桌面端还设置全屏或窗口尺寸）。
@@ -84,17 +84,18 @@ VLG/
 ```text
 前端 FileAPI.read / readAsBlobUrl / readConfig
   → invoke("read", { path, requiresDecrypt })
-  → src-tauri/src/invoke/read.rs
+  → src-tauri/src/invoke/file.rs
   → src-tauri/src/utils/crypto/FileAPI.rs::read_resource
       1) 校验相对路径（禁止绝对路径与 ".."）
-      2) path = resource_dir() / relative_path
-      3) read_bytes：Android 走 tauri-plugin-fs，桌面走 std::fs::read
+      2) path = 资源根目录 / relative_path
+      3) std::fs::read（读写都发生在资源根目录内）
       4) requiresDecrypt 为真时做 AES-256-GCM 解密
 ```
 
 说明：
 
-- 安卓上 `resource_dir()` 返回 `asset://localhost/` 而非磁盘路径，不能直接 `std::fs::read`，必须经由 fs 插件从 APK 中取流。
+- 资源根目录按平台区分：桌面端的打包资源可以原地读写，直接使用 `resource_dir()`，不做任何拷贝；安卓的 APK 资源只读，首次启动时由 `initialize_resources` 通过 `AssetManager`（`android_assets.rs`）解包到应用数据目录 `app_data_dir()`，之后统一读写该目录。
+- 安卓解包只有在全部文件复制成功后才会写入初始化标记 `config/user.json`；中途失败不会留下"已完成"标记，下次启动会重试，并且初始化失败会直接让启动失败并输出原因。
 - `requiresDecrypt` 由调用方决定，后端不猜测：`config/*`、`saves/*` 为明文，`image/*`、`audio/*`、`video/*`、`level/*`、`text/*` 为密文。
 
 ### 3.4 RJS（Referenced JSON Script）

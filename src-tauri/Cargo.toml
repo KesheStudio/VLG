@@ -27,6 +27,11 @@ aes-gcm = "0.10"
 kira = { version = "0.12.6", default-features = true }
 tauri-plugin-prevent-default = "6.0.2"
 
+# 安卓端的 APK 资源只能通过 AssetManager 访问，需要 JNI 调用。
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
