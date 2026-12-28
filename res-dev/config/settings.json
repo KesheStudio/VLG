@@ -2,8 +2,8 @@
   "audio": {
     "music": {
       "isPlay": false,
-      "isFadePlay":true,
-      "fadeTime":3000, 
+      "isFadePlay": true,
+      "fadeTime": 3000,
       "volume": 1
     },
     "dialogue": {
@@ -13,10 +13,37 @@
     "sfx": {
       "isPlay": true,
       "volume": 1
-    }
+    },
+    "voiceCut": true
   },
-  "confirm":{},
-  "display":{},
-  "game":{},
-  "text":{}
+  "display": {
+    "fullscreen": false,
+    "alwaysOnTop": false,
+    "uiTextSize": 14,
+    "language": "zh-CN",
+    "fallbackLanguage": "",
+    "animation": "full"
+  },
+  "text": {
+    "isAuto": false,
+    "speed": 50,
+    "autoDelay": 1500,
+    "opacity": 80,
+    "fontSize": 16,
+    "lineHeight": 1.8,
+    "font": "sans",
+    "uiColor": "#1d4ed8",
+    "dialogBg": "#ffffff",
+    "dialogText": "#0f172a"
+  },
+  "game": {
+    "clickAdvance": true,
+    "wheelAdvance": true,
+    "keyAdvance": true
+  },
+  "confirm": {
+    "backToTitle": true,
+    "exitGame": true,
+    "resetSettings": true
+  }
 }

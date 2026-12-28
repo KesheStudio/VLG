@@ -1,0 +1,238 @@
+import { Murasame } from "../character/Murasame.rjs"
+
+narrator = {
+  name = "ナレーション",
+  lastName = "",
+  imageList = []
+}
+
+export main {
+  init = {
+    background = {
+      audio = "audio/res.ogg",
+      image = "image/main.jpg"
+    },
+    title = "Level1",
+    character = Murasame.imageList[0]
+  },
+  branchQueue = [
+    {
+      id = 11,
+      title = "休み時間の雑談",
+      jumpBack = 17,
+      storyline = [
+        {
+          types = "upBackground",
+          target = "image/partOne/room.png",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "showCharacter",
+          images = [Murasame.imageList[1]],
+          slot = 1,
+          position = [24, 54, 0, 0, 0],
+          depth = 1
+        },
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 2,
+          text = "支線：さっきの言葉、ちゃんと覚えておくからね。",
+          suffix = [
+            {
+              types = "hideCharacter",
+              slot = 1,
+              exit = 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      id = 12,
+      title = "窓辺のこだま",
+      storyline = [
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 2,
+          text = "ジャンプ地点：風がページを同じ場所に戻した。"
+        }
+      ]
+    }
+  ],
+  ConditionalSideQuest = [
+    {
+      id = 21,
+      title = "放課後の約束",
+      storyline = [
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeLeft",
+          endFunc = "fade"
+        },
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 1,
+          text = "条件支線：明日も、いつもの場所で。"
+        },
+        {
+          types = "hideCharacter",
+          slot = 0,
+          exit = 1
+        }
+      ]
+    }
+  ],
+  MainStoryline = [
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "これはテスト用のテキストです。",
+      per = [
+        {
+          types = "upAudio",
+          target = "audio/level1.ogg",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeRight",
+          endFunc = "SwipeLeft"
+        }
+      ],
+      suffix = [
+        {
+          types = "upAudio",
+          target = "audio/res.ogg",
+          startFunc = "play",
+          endFunc = "stop"
+        },
+        {
+          types = "upBackground",
+          target = "image/main.jpg",
+          startFunc = "FragmentLeft",
+          endFunc = "SwipeUp"
+        }
+      ]
+    },
+    {
+      types = "showCharacter",
+      images = [Murasame.imageList[0]],
+      slot = 0,
+      position = [50, 52, 0, 0, 0]
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "おはよう。今日も一緒に頑張ろうね。"
+    },
+    {
+      types = "changeCharacter",
+      images = [Murasame.imageList[1]],
+      slot = 0,
+      position = [52, 52, 0, 0, 0],
+      depth = 0
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "うーん……ずっとこっちを見てるね。",
+      per = [
+        {
+          types = "sfx",
+          target = "audio/sfx/page.ogg"
+        }
+      ]
+    },
+    {
+      types = "pip",
+      images = ["image/partOne/journal.png"],
+      fps = 1
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "手帳に今日の演目の順番が書いてあるよ。"
+    },
+    {
+      types = "pip",
+      images = []
+    },
+    {
+      types = "mask",
+      images = ["image/partOne/dusk.png"],
+      fps = 1
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "空が暗くなってきたね。"
+    },
+    {
+      types = "mask",
+      images = []
+    },
+    {
+      types = "transition",
+      effect = "fade",
+      blur = true
+    },
+    {
+      types = "upBackground",
+      target = "image/partOne/room.png",
+      startFunc = "fade",
+      endFunc = "fade"
+    },
+    {
+      types = "depthDialogue",
+      effect = "blur"
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "被写界深度ダイアログ：映像はぼやけ、台詞だけが鮮明に。"
+    },
+    {
+      types = "depthDialogue",
+      effect = "clear"
+    },
+    {
+      types = "branch",
+      options = [
+        {
+          text = "残って話し続ける",
+          branchID = 11
+        },
+        {
+          text = "今日はここまでにする"
+        }
+      ]
+    },
+    {
+      types = "jump",
+      jumpID = 12
+    },
+    {
+      types = "hideCharacter",
+      slot = 0,
+      exit = 1
+    },
+    {
+      types = "dialogue",
+      character = narrator,
+      text = "演目の順番はここまで。"
+    }
+  ]
+}

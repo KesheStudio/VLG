@@ -1,0 +1,238 @@
+import { Murasame } from "../character/Murasame.rjs"
+
+narrator = {
+  name = "Narrator",
+  lastName = "",
+  imageList = []
+}
+
+export main {
+  init = {
+    background = {
+      audio = "audio/res.ogg",
+      image = "image/main.jpg"
+    },
+    title = "Level1",
+    character = Murasame.imageList[0]
+  },
+  branchQueue = [
+    {
+      id = 11,
+      title = "Chat Between Classes",
+      jumpBack = 17,
+      storyline = [
+        {
+          types = "upBackground",
+          target = "image/partOne/room.png",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "showCharacter",
+          images = [Murasame.imageList[1]],
+          slot = 1,
+          position = [24, 54, 0, 0, 0],
+          depth = 1
+        },
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 2,
+          text = "Side story: I will remember what you just said.",
+          suffix = [
+            {
+              types = "hideCharacter",
+              slot = 1,
+              exit = 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      id = 12,
+      title = "Echoes by the Window",
+      storyline = [
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 2,
+          text = "Jump point: the wind turned the page right back."
+        }
+      ]
+    }
+  ],
+  ConditionalSideQuest = [
+    {
+      id = 21,
+      title = "After-School Promise",
+      storyline = [
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeLeft",
+          endFunc = "fade"
+        },
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 1,
+          text = "Conditional side story: see you tomorrow, same place."
+        },
+        {
+          types = "hideCharacter",
+          slot = 0,
+          exit = 1
+        }
+      ]
+    }
+  ],
+  MainStoryline = [
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "This is a test line.",
+      per = [
+        {
+          types = "upAudio",
+          target = "audio/level1.ogg",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeRight",
+          endFunc = "SwipeLeft"
+        }
+      ],
+      suffix = [
+        {
+          types = "upAudio",
+          target = "audio/res.ogg",
+          startFunc = "play",
+          endFunc = "stop"
+        },
+        {
+          types = "upBackground",
+          target = "image/main.jpg",
+          startFunc = "FragmentLeft",
+          endFunc = "SwipeUp"
+        }
+      ]
+    },
+    {
+      types = "showCharacter",
+      images = [Murasame.imageList[0]],
+      slot = 0,
+      position = [50, 52, 0, 0, 0]
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "Good morning. Let us do our best today as well."
+    },
+    {
+      types = "changeCharacter",
+      images = [Murasame.imageList[1]],
+      slot = 0,
+      position = [52, 52, 0, 0, 0],
+      depth = 0
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "Mm... you keep staring at me.",
+      per = [
+        {
+          types = "sfx",
+          target = "audio/sfx/page.ogg"
+        }
+      ]
+    },
+    {
+      types = "pip",
+      images = ["image/partOne/journal.png"],
+      fps = 1
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "The journal lists today's performance order."
+    },
+    {
+      types = "pip",
+      images = []
+    },
+    {
+      types = "mask",
+      images = ["image/partOne/dusk.png"],
+      fps = 1
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "The sky is getting dark."
+    },
+    {
+      types = "mask",
+      images = []
+    },
+    {
+      types = "transition",
+      effect = "fade",
+      blur = true
+    },
+    {
+      types = "upBackground",
+      target = "image/partOne/room.png",
+      startFunc = "fade",
+      endFunc = "fade"
+    },
+    {
+      types = "depthDialogue",
+      effect = "blur"
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "Depth dialogue: the frame blurs, only the lines stay sharp."
+    },
+    {
+      types = "depthDialogue",
+      effect = "clear"
+    },
+    {
+      types = "branch",
+      options = [
+        {
+          text = "Stay and chat a while",
+          branchID = 11
+        },
+        {
+          text = "Let us stop here for today"
+        }
+      ]
+    },
+    {
+      types = "jump",
+      jumpID = 12
+    },
+    {
+      types = "hideCharacter",
+      slot = 0,
+      exit = 1
+    },
+    {
+      types = "dialogue",
+      character = narrator,
+      text = "That is the end of the performance order."
+    }
+  ]
+}

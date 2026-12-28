@@ -1,0 +1,238 @@
+import { Murasame } from "../character/Murasame.rjs"
+
+narrator = {
+  name = "旁白",
+  lastName = "",
+  imageList = []
+}
+
+export main {
+  init = {
+    background = {
+      audio = "audio/res.ogg",
+      image = "image/main.jpg"
+    },
+    title = "Level1",
+    character = Murasame.imageList[0]
+  },
+  branchQueue = [
+    {
+      id = 11,
+      title = "课间闲聊",
+      jumpBack = 17,
+      storyline = [
+        {
+          types = "upBackground",
+          target = "image/partOne/room.png",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "showCharacter",
+          images = [Murasame.imageList[1]],
+          slot = 1,
+          position = [24, 54, 0, 0, 0],
+          depth = 1
+        },
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 2,
+          text = "支线：刚才那句话，我可记着呢。",
+          suffix = [
+            {
+              types = "hideCharacter",
+              slot = 1,
+              exit = 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      id = 12,
+      title = "窗边的回响",
+      storyline = [
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 2,
+          text = "跳回点：风把书页吹回了同一页。"
+        }
+      ]
+    }
+  ],
+  ConditionalSideQuest = [
+    {
+      id = 21,
+      title = "放学的约定",
+      storyline = [
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeLeft",
+          endFunc = "fade"
+        },
+        {
+          types = "dialogue",
+          character = Murasame,
+          expression = 1,
+          text = "条件支线：明天，还在老地方见。"
+        },
+        {
+          types = "hideCharacter",
+          slot = 0,
+          exit = 1
+        }
+      ]
+    }
+  ],
+  MainStoryline = [
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "这是一段测试文本",
+      per = [
+        {
+          types = "upAudio",
+          target = "audio/level1.ogg",
+          startFunc = "fade",
+          endFunc = "fade"
+        },
+        {
+          types = "upBackground",
+          target = "image/level1.png",
+          startFunc = "SwipeRight",
+          endFunc = "SwipeLeft"
+        }
+      ],
+      suffix = [
+        {
+          types = "upAudio",
+          target = "audio/res.ogg",
+          startFunc = "play",
+          endFunc = "stop"
+        },
+        {
+          types = "upBackground",
+          target = "image/main.jpg",
+          startFunc = "FragmentLeft",
+          endFunc = "SwipeUp"
+        }
+      ]
+    },
+    {
+      types = "showCharacter",
+      images = [Murasame.imageList[0]],
+      slot = 0,
+      position = [50, 52, 0, 0, 0]
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "早上好，今天也一起加油吧。"
+    },
+    {
+      types = "changeCharacter",
+      images = [Murasame.imageList[1]],
+      slot = 0,
+      position = [52, 52, 0, 0, 0],
+      depth = 0
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "唔……你一直盯着我看。",
+      per = [
+        {
+          types = "sfx",
+          target = "audio/sfx/page.ogg"
+        }
+      ]
+    },
+    {
+      types = "pip",
+      images = ["image/partOne/journal.png"],
+      fps = 1
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "手账上记录着今天的演出顺序。"
+    },
+    {
+      types = "pip",
+      images = []
+    },
+    {
+      types = "mask",
+      images = ["image/partOne/dusk.png"],
+      fps = 1
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 2,
+      text = "天色暗下来了。"
+    },
+    {
+      types = "mask",
+      images = []
+    },
+    {
+      types = "transition",
+      effect = "fade",
+      blur = true
+    },
+    {
+      types = "upBackground",
+      target = "image/partOne/room.png",
+      startFunc = "fade",
+      endFunc = "fade"
+    },
+    {
+      types = "depthDialogue",
+      effect = "blur"
+    },
+    {
+      types = "dialogue",
+      character = Murasame,
+      expression = 1,
+      text = "景深对话：镜头模糊，只剩台词清晰。"
+    },
+    {
+      types = "depthDialogue",
+      effect = "clear"
+    },
+    {
+      types = "branch",
+      options = [
+        {
+          text = "继续留下来聊天",
+          branchID = 11
+        },
+        {
+          text = "今天先到这里"
+        }
+      ]
+    },
+    {
+      types = "jump",
+      jumpID = 12
+    },
+    {
+      types = "hideCharacter",
+      slot = 0,
+      exit = 1
+    },
+    {
+      types = "dialogue",
+      character = narrator,
+      text = "演出的顺序到此为止。"
+    }
+  ]
+}

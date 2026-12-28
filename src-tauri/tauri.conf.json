@@ -39,7 +39,6 @@
       "../res/audio/":"audio/",
       "../res/video/":"video/",
       "../res/config/":"config/",
-      "../res/level/":"level/",
       "../res/saves/":"saves/",
       "../res/text/":"text/"
     }

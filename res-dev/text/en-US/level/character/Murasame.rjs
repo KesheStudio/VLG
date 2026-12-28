@@ -1,0 +1,9 @@
+export Murasame {
+  name = "Murasame",
+  lastName = "Ariji",
+  imageList = ["image/Murasame/01.png", "image/Murasame/02.png"]
+}
+
+export main {
+
+}

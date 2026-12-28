@@ -1,0 +1,16 @@
+[
+  {
+    "levelID":1,
+    "levelFile":"partOne/level1.rjs",
+    "sideQuest": [
+      {
+        "levelID": 11,
+        "levelFile": "partOne/level1-1.rjs"
+      }
+    ]
+  }
+]
+
+export main {
+  
+}

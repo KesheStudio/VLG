@@ -96,7 +96,7 @@ VLG/
 
 - 资源根目录按平台区分：桌面端的打包资源可以原地读写，直接使用 `resource_dir()`，不做任何拷贝；安卓的 APK 资源只读，首次启动时由 `initialize_resources` 通过 `AssetManager`（`android_assets.rs`）解包到应用数据目录 `app_data_dir()`，之后统一读写该目录。
 - 安卓解包只有在全部文件复制成功后才会写入初始化标记 `config/user.json`；中途失败不会留下"已完成"标记，下次启动会重试，并且初始化失败会直接让启动失败并输出原因。
-- `requiresDecrypt` 由调用方决定，后端不猜测：`config/*`、`saves/*` 为明文，`image/*`、`audio/*`、`video/*`、`level/*`、`text/*` 为密文。
+- `requiresDecrypt` 由调用方决定，后端不猜测：`config/*`、`saves/*` 为明文，`image/*`、`audio/*`、`video/*`、`text/*` 为密文。
 
 ### 3.4 RJS（Referenced JSON Script）
 
@@ -302,15 +302,59 @@ res-dev/
 ├─ image/     图片（加密）
 ├─ audio/     音频（加密）
 ├─ video/     视频（加密）
-├─ level/     剧本与关卡数据（加密）
-├─ text/      文本（加密）
+├─ text/      按语言分目录的界面语言包与剧本（加密）
+│  └─ <language>/
+│     ├─ ui.json   界面语言包（key → 文案）
+│     └─ level/    该语言的剧本
 ├─ config/    配置 JSON（明文拷贝）
 └─ saves/     存档模板（明文拷贝）
 ```
 
-运行时路径以资源根为基准，例如 `image/main.jpg`、`config/window.json`、`level/partOne/level1.rjs`。
+`text/` 下每种语言一个目录，语言包与剧本一一对应。运行时路径以资源根为基准，例如 `image/main.jpg`、`config/window.json`、`text/zh-CN/level/partOne/level1.rjs`。
 
-### 7.2 加密机制
+### 7.2 语言项与剧本回退
+
+语言项不写死在代码里，由 `res-dev/config/languages.json`（明文拷贝到 `config/languages.json`）配置：
+
+```json
+{
+  "items": [
+    { "value": "en-US", "label": "English" },
+    { "value": "ja-JP", "label": "日本語" },
+    { "value": "zh-CN", "label": "简体中文" },
+    { "value": "zh-TW", "label": "繁體中文" }
+  ]
+}
+```
+
+- `value` 既是 `settings.display.language` 的取值，也是 `text/<value>/` 的目录名；`label` 是设置界面下拉菜单里显示的语言名。
+- 设置界面「显示设置 → 界面语言」使用下拉菜单（`.language-select`），选项即 `items`，选中后写入 `settings.display.language`，界面语言包与剧本随之切换。
+- 新增一门语言只需两步：在 `text/<value>/` 下放 `ui.json` 与 `level/`，再在 `languages.json` 的 `items` 里补一项，无需改前端代码。
+
+界面语言包按 `text/<value>/ui.json` 加载；剧本按 `text/<value>/level/<剧本相对路径>` 加载（`?story=` 只在开发期可用，用于临时切换剧本）。
+
+#### 备用语言
+
+「显示设置 → 备用语言」是同一套下拉菜单的第二个实例，取值写入 `settings.display.fallbackLanguage`，默认值由 `config/settings.json` 的 `display.fallbackLanguage` 决定（出厂为空串）：
+
+- 选项为 `languages.json` 的全部语言，另有「自动（就近顶替）」对应空串，表示不使用备用语言、只走就近规则。
+- 备用语言只影响剧本加载，不会改变界面语言包；界面语言仍按「界面语言」的选项加载。
+- 与当前语言相同的备用语言会被忽略，不会重复尝试。
+
+#### 剧本加载优先级
+
+剧本按以下顺序依次尝试，第一个能装载的就直接使用，并记录一条警告日志说明发生了顶替：
+
+1. **当前语言**（`settings.display.language`）：`text/<当前语言>/level/<剧本>`。
+2. **备用语言**（`settings.display.fallbackLanguage`，非空且不同于当前语言）。
+3. **就近顶替**：把 `languages.json` 里其余语言按语言标识逐字符比较排序后依次尝试——公共前缀越长越接近；前缀相同则比较第一个不同字符的编码差距，差距小的更接近；仍相同按 A~Z 顺序。
+4. 以上全部失败才判定剧本缺失，显示「演出中断」。
+
+例如所选 `zh-HK` 只有 `zh-CN`、`zh-TW`、`en-US`、`ja-JP` 可选时，`zh-CN` 与 `zh-HK` 的公共前缀是 `zh-`、首个差异字符为 `C`/`H`，比 `zh-TW`（`T`）更接近，因此就近规则会先回退到 `zh-CN`。
+
+若把备用语言设为 `en-US`，则第 2 步就会命中英文剧本，不再进入就近排序；如需强制使用某个语言，把它设为备用语言即可。
+
+### 7.3 加密机制
 
 - 算法：AES-256-GCM，每次 `make pack` 生成一个随机 256 位密钥，全部加密任务共用。
 - 文件格式：`NSCR`（4 字节魔数）+ 版本号（1 字节）+ nonce（12 字节）+ tag（16 字节）+ 密文。
@@ -319,17 +363,17 @@ res-dev/
 
 需要说明的是：密钥会嵌入客户端二进制，这属于资源混淆而非强保护，不应作为 DRM 使用。
 
-### 7.3 明文与密文约定
+### 7.4 明文与密文约定
 
 | 目录 | 处理方式 | 读取时 `requiresDecrypt` |
 | --- | --- | --- |
 | `config/` | 明文拷贝 | `false` |
 | `saves/` | 明文拷贝 | `false` |
-| `image/` `audio/` `video/` `level/` `text/` | 加密 | `true` |
+| `image/` `audio/` `video/` `text/` | 加密 | `true` |
 
-新增资源目录时，需同时更新 `bin/resEncryption/resources.conf` 与第 7.4 节的 bundle 映射。
+新增资源目录时，需同时更新 `bin/resEncryption/resources.conf` 与第 7.5 节的 bundle 映射。
 
-### 7.4 bundle 资源映射
+### 7.5 bundle 资源映射
 
 `src-tauri/tauri.conf.json` 的 `bundle.resources` 决定打包后资源在应用内的位置：
 
@@ -339,7 +383,6 @@ res-dev/
   "../res/audio/": "audio/",
   "../res/video/": "video/",
   "../res/config/": "config/",
-  "../res/level/": "level/",
   "../res/saves/": "saves/",
   "../res/text/": "text/"
 }
@@ -398,7 +441,7 @@ make clean     # 删除 build/、临时密钥与 key.rs
 | `android/app/build.gradle.kts` | `src-tauri/gen/android/app/build.gradle.kts` |
 | `android/app/src/main/AndroidManifest.xml` | `src-tauri/gen/android/app/src/main/AndroidManifest.xml` |
 | `android/app/src/main/java/cn/czgrzx/vlg/MainActivity.kt` | `src-tauri/gen/android/app/src/main/java/cn/czgrzx/vlg/MainActivity.kt` |
-| `res-dev/{image,audio,video,level,text}` | 加密后写入 `res/` |
+| `res-dev/{image,audio,video,text}` | 加密后写入 `res/` |
 | `res-dev/{config,saves}` | 明文拷贝到 `res/` |
 
 未纳入托管、也无需托管的：
@@ -582,7 +625,7 @@ npm run tauri build        # 或 npm run tauri android build -- --target aarch64
 
 ### 9.8 其它
 
-- `resource file not found`：核对 `bundle.resources` 映射与前端传入的路径前缀（第 7.4 节）。
+- `resource file not found`：核对 `bundle.resources` 映射与前端传入的路径前缀（第 7.5 节）。
 - Rust 报找不到 `key.rs`：先执行 `make pack`。
 - 修改 `components` 或 `utils` 后无热更新：确认 Vite 端口 6085 未被占用。
 - 打包器编译失败：确认 `make`、`g++`、OpenSSL、`pkg-config` 在同一 shell 内可用。

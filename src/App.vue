@@ -5,7 +5,9 @@ import { RouterView } from "vue-router";
 import type { InitConfig } from "@/types/config/init";
 import type { Settings } from "@/types/config/settings";
 import { useKVStore } from "@/stores/kv";
+import { useSettingsStore } from "@/stores/settings";
 import { FileAPI } from "@/utils/fileAPI";
+import { initI18n, loadLanguageConfig, loadLanguagePack } from "@/utils/i18n";
 import { playFadeInOut } from "@/utils/animations";
 import { AudioPlayer } from "@/utils/audioPlayer";
 
@@ -16,6 +18,8 @@ const isImageReady = ref<boolean>(false);
 const showRouter = ref<boolean>(false);
 const kv = useKVStore();
 let initConfig: object | InitConfig = {};
+
+initI18n();
 
 const playAnimationSequence = async () => {
   await nextTick();
@@ -69,7 +73,14 @@ const loadRes = async (): Promise<void> => {
   AudioPlayer.bgm.queue.addMany([(initConfig as InitConfig).backgroundMusic]);
   AudioPlayer.bgm.queue.loadAll();
 
-  kv.set("settings",(await FileAPI.readJson<Settings>("config/settings.json")));
+  const settingsConfig = await FileAPI.readJson<Settings>("config/settings.json");
+  kv.set("settings", settingsConfig);
+  const settingsStore = useSettingsStore();
+  settingsStore.load(settingsConfig);
+  // 语言下拉项来自 config/languages.json，界面渲染前先取到
+  await loadLanguageConfig();
+  // 按生效中的语言（可能被本地已保存的设置覆盖）取语言包，避免出现原始 key
+  await loadLanguagePack(settingsStore.settings.display.language);
   askv("mainBackgroundImageUrl",(initConfig as InitConfig).backgroundImage);
   askv("logo","image/logo.png")
 };
@@ -125,7 +136,7 @@ onMounted(async () => {
     height: 100%;
     object-fit: cover;
     display: block;
-    font-size: calc(24 * var(--u));
+    font-size: calc(24 * var(--vlg-ui-scale, 1) * var(--u));
   }
 
   .vlg-logo {
@@ -203,6 +214,11 @@ textarea {
   color: inherit;
   letter-spacing: inherit;
   text-align: inherit;
+}
+
+/* 按钮文字统一居中，避免设置项开关、页脚按钮出现贴左 */
+button {
+  text-align: center;
 }
 
 input[type="range"] {

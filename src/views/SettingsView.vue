@@ -1,21 +1,27 @@
 <script lang="ts" setup>
+import { computed, onMounted, provide, ref } from "vue";
 import { RouterView, useRoute } from "vue-router";
-import { onMounted, ref, provide } from "vue";
 import { playFadeInOut } from "@/utils/animations";
 import { useGoToRouter } from "@/utils/router";
+import { animationDuration, useSettingsStore } from "@/stores/settings";
+import { useConfirm } from "@/utils/confirm";
+import { useI18n } from "@/utils/i18n";
 
 const route = useRoute();
 const TContent = ref<HTMLImageElement>();
 const aboutContent = ref<string>("");
 const { goToRouter, replace, back } = useGoToRouter();
+const store = useSettingsStore();
+const { t } = useI18n();
+const { ask } = useConfirm();
 
-const menus = [
-  { path: "/settings/displaySettings", label: "显示设置" },
-  { path: "/settings/gameSettings", label: "游戏设置" },
-  { path: "/settings/textSettings", label: "文本设置" },
-  { path: "/settings/audioSettings", label: "音频设置" },
-  { path: "/settings/confirmOption", label: "确认选项" },
-];
+const menus = computed(() => [
+  { path: "/settings/displaySettings", label: t("显示设置") },
+  { path: "/settings/gameSettings", label: t("游戏设置") },
+  { path: "/settings/textSettings", label: t("文本设置") },
+  { path: "/settings/audioSettings", label: t("音频设置") },
+  { path: "/settings/confirmOption", label: t("确认选项") },
+]);
 
 const isActive = (path: string) =>
   route.path === path || route.path.startsWith(path + "/");
@@ -24,14 +30,46 @@ const init = async (): Promise<void> => {
   if (!TContent.value) {
     return;
   }
+  const duration = animationDuration[store.settings.display.animation];
+  if (duration <= 0) {
+    return;
+  }
   await playFadeInOut(TContent.value, {
-    duration: 500,
+    duration,
     autoHide: false,
   });
 };
 
-const changeAbout = (t: string) => {
-  aboutContent.value = t;
+const changeAbout = (text: string) => {
+  aboutContent.value = text;
+};
+
+const goBackToTitle = async () => {
+  const ok = await ask(
+    "backToTitle",
+    t("确定要返回标题画面吗？"),
+    t("未保存的游戏进度将会丢失。"),
+  );
+  if (!ok) return;
+  goToRouter("/");
+};
+
+const goBack = async () => {
+  if (window.history.state?.back) {
+    back();
+    return;
+  }
+  await goToRouter("/");
+};
+
+const restoreDefaults = async () => {
+  const ok = await ask(
+    "resetSettings",
+    t("确定要恢复默认设置吗？"),
+    t("所有自定义设置将被重置。"),
+  );
+  if (!ok) return;
+  store.resetAll();
 };
 
 provide("changeAbout", changeAbout);
@@ -39,40 +77,36 @@ provide("changeAbout", changeAbout);
 onMounted(async () => {
   await init();
 });
-
-
 </script>
 
 <template>
-  <template>
-    <div class="TContent" ref="TContent">
-      <div class="menu">
-        <button
-          v-for="item in menus"
-          :key="item.path"
-          :class="{ active: isActive(item.path) }"
-          :aria-current="isActive(item.path) ? 'page' : undefined"
-          @click="replace(item.path)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-
-      <div class="content">
-        <RouterView />
-      </div>
-
-      <div class="footer">
-        <div class="about">
-          <h1>功能介绍</h1>
-          <span>{{ aboutContent }}</span>
-        </div>
-        <button @click="goToRouter('/')">返回标题画面</button>
-        <button @click="back()">返回上个画面</button>
-        <button>恢复默认设置</button>
-      </div>
+  <div class="TContent" ref="TContent">
+    <div class="menu">
+      <button
+        v-for="item in menus"
+        :key="item.path"
+        :class="{ active: isActive(item.path) }"
+        :aria-current="isActive(item.path) ? 'page' : undefined"
+        @click="replace(item.path)"
+      >
+        {{ item.label }}
+      </button>
     </div>
-  </template>
+
+    <div class="content">
+      <RouterView />
+    </div>
+
+    <div class="footer">
+      <div class="about">
+        <h1>{{ t("功能介绍") }}</h1>
+        <span>{{ aboutContent }}</span>
+      </div>
+      <button @click="restoreDefaults">{{ t("初始化") }}</button>
+      <button @click="goBackToTitle">{{ t("返回标题画面") }}</button>
+      <button @click="goBack">{{ t("回到游戏") }}</button>
+    </div>
+  </div>
 </template>
 
 <style lang="scss" scoped>
@@ -81,13 +115,13 @@ onMounted(async () => {
   --bg-bottom: rgba(224, 242, 254, 0.9);
   --surface: rgba(255, 255, 255, 0.95);
 
-  --menu-bg: #1d4ed8;
-  --menu-bg2: #3b82f6;
+  --menu-bg: var(--vlg-theme, #1d4ed8);
+  --menu-bg2: var(--vlg-theme-bright, #3b82f6);
   --text: #0f172a;
   --text-muted: #475569;
 
   --accent: #8b5cf6;
-  --line: #bfdbfe;
+  --line: var(--vlg-theme-line, #bfdbfe);
 
   height: 100vh;
   height: 100dvh;
@@ -106,7 +140,6 @@ onMounted(async () => {
   background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
   backdrop-filter: blur(12px);
   font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-
 }
 
 .menu {

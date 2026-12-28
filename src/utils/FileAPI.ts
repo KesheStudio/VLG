@@ -16,6 +16,12 @@ export class FileAPI {
     return invoke<T>("read_json", { path });
   }
 
+  /** 读取加密目录下的 JSON（如 `text/*`），先解密再解析 */
+  static async readJsonEncrypted<T = unknown>(path: string): Promise<T> {
+    const buf = await this.read(path);
+    return JSON.parse(new TextDecoder().decode(buf)) as T;
+  }
+
   static async readAsBlobUrl(
     path: string,
     mime?: MimeType,

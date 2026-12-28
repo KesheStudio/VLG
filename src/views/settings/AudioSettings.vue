@@ -1,119 +1,69 @@
 <script lang="ts" setup>
-import { ref, inject, watchEffect } from "vue";
-import type { Settings } from "@/types/config/settings";
-import { getKV } from "@/utils/kvStore";
+import { inject } from "vue";
+import { useSettingsStore } from "@/stores/settings";
+import { useI18n } from "@/utils/i18n";
 
-const changeAbout = inject<(t: string) => void>("changeAbout", () => {});
-const settings = getKV<Settings>("settings");
-
-const musicPlay = ref<boolean>(settings.value?.audio.music.isPlay!);
-const musicFade = ref<boolean>(settings.value?.audio.music.isFadePlay!);
-const musicVolume = ref<number>(settings.value?.audio.music.volume!);
-const musicFadeTime = ref<number>(settings.value?.audio.music.fadeTime!);
-
-const dialoguePlay = ref<boolean>(settings.value?.audio.dialogue.isPlay!);
-const dialogueVolume = ref<number>(settings.value?.audio.dialogue.volume!);
-
-const sfxPlay = ref<boolean>(settings.value?.audio.sfx.isPlay!);
-const sfxVolume = ref<number>(settings.value?.audio.sfx.volume!);
-
-watchEffect(() => {
-  const s = settings.value;
-  if (!s) return;
-
-  s.audio.music.isPlay = musicPlay.value;
-  s.audio.music.isFadePlay = musicFade.value;
-  s.audio.music.volume = musicVolume.value;
-  s.audio.music.fadeTime = musicFadeTime.value;
-
-  s.audio.dialogue.isPlay = dialoguePlay.value;
-  s.audio.dialogue.volume = dialogueVolume.value;
-
-  s.audio.sfx.isPlay = sfxPlay.value;
-  s.audio.sfx.volume = sfxVolume.value;
-});
-
-
-const changePlay = (
-  g: "music" | "dialogue" | "sfx",
-  k: "play" | "fade",
-  v: boolean,
-) => {
-  switch (g) {
-    case "music":
-      if (k === "play") {
-        musicPlay.value = v;
-      } else if (k === "fade") {
-        musicFade.value = v;
-      }
-      break;
-    case "dialogue":
-      if (k === "play") {
-        dialoguePlay.value = v;
-      }
-      break;
-    case "sfx":
-      if (k === "play") {
-        sfxPlay.value = v;
-      }
-      break;
-  }
-};
-
+const { t } = useI18n();
+const store = useSettingsStore();
+const changeAbout = inject<(text: string) => void>("changeAbout", () => {});
 </script>
 
 <template>
   <div class="CTContent">
-    <h1>声音设置</h1>
+    <h1>{{ t("声音设置") }}</h1>
 
     <div class="box full-width">
-      <h2>背景音设置</h2>
+      <h2>{{ t("背景音设置") }}</h2>
       <div
         class="item"
-        @mouseenter="changeAbout('修改游戏背景音乐声音大小')"
+        @mouseenter="changeAbout(t('修改游戏背景音乐声音大小'))"
         @mouseleave="changeAbout('')"
       >
-        <span class="label">背景音乐音量</span>
+        <span class="label">{{ t("背景音乐音量") }}</span>
         <div class="control">
           <input
+            v-model.number="store.settings.audio.music.volume"
             type="range"
-            v-model.number="musicVolume"
             min="0"
             max="1"
             step="0.01"
-            :disabled="!musicPlay"
+            :disabled="!store.settings.audio.music.isPlay"
           />
-          <span class="value">{{ Math.round(musicVolume * 100) }}%</span>
+          <span class="value">
+            {{ Math.round(store.settings.audio.music.volume * 100) }}%
+          </span>
         </div>
       </div>
 
       <div class="item">
-        <span class="label">背景音乐过渡时长</span>
+        <span class="label">{{ t("背景音乐过渡时长") }}</span>
         <div class="control">
           <input
+            v-model.number="store.settings.audio.music.fadeTime"
             type="range"
             min="0"
             max="10000"
             step="100"
-            v-model.number="musicFadeTime"
-            :disabled="!musicPlay"
+            :disabled="!store.settings.audio.music.isPlay"
           />
-          <span class="value">{{ (musicFadeTime / 1000).toFixed(1) }}s</span>
+          <span class="value">
+            {{ ((store.settings.audio.music.fadeTime ?? 0) / 1000).toFixed(1) }}s
+          </span>
         </div>
       </div>
 
       <div class="item">
-        <span class="label">是否开启背景音乐</span>
+        <span class="label">{{ t("是否开启背景音乐") }}</span>
         <div class="switch-group">
           <button
-            :class="{ active: musicPlay }"
-            @click="changePlay('music', 'play', true)"
+            :class="{ active: store.settings.audio.music.isPlay }"
+            @click="store.settings.audio.music.isPlay = true"
           >
             ON
           </button>
           <button
-            :class="{ active: !musicPlay }"
-            @click="changePlay('music', 'play', false)"
+            :class="{ active: !store.settings.audio.music.isPlay }"
+            @click="store.settings.audio.music.isPlay = false"
           >
             OFF
           </button>
@@ -121,54 +71,19 @@ const changePlay = (
       </div>
 
       <div class="item">
-        <span class="label">是否开启背景音乐过渡</span>
+        <span class="label">{{ t("是否开启背景音乐过渡") }}</span>
         <div class="switch-group">
           <button
-            :class="{ active: musicFade }"
-            @click="changePlay('music', 'fade', true)"
-            :disabled="!musicPlay"
+            :class="{ active: store.settings.audio.music.isFadePlay }"
+            :disabled="!store.settings.audio.music.isPlay"
+            @click="store.settings.audio.music.isFadePlay = true"
           >
             ON
           </button>
           <button
-            :class="{ active: !musicFade }"
-            @click="changePlay('music', 'fade', false)"
-            :disabled="!musicPlay"
-          >
-            OFF
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div class="box">
-      <h2>对话音设置</h2>
-      <div class="item">
-        <span class="label">对话音量</span>
-        <div class="control">
-          <input
-            type="range"
-            v-model.number="dialogueVolume"
-            min="0"
-            max="1"
-            step="0.01"
-            :disabled="!dialoguePlay"
-          />
-          <span class="value">{{ Math.round(dialogueVolume * 100) }}%</span>
-        </div>
-      </div>
-      <div class="item">
-        <span class="label">是否开启对话配音</span>
-        <div class="switch-group">
-          <button
-            :class="{ active: dialoguePlay }"
-            @click="changePlay('dialogue', 'play', true)"
-          >
-            ON
-          </button>
-          <button
-            :class="{ active: !dialoguePlay }"
-            @click="changePlay('dialogue', 'play', false)"
+            :class="{ active: !store.settings.audio.music.isFadePlay }"
+            :disabled="!store.settings.audio.music.isPlay"
+            @click="store.settings.audio.music.isFadePlay = false"
           >
             OFF
           </button>
@@ -177,33 +92,89 @@ const changePlay = (
     </div>
 
     <div class="box">
-      <h2>效果音设置</h2>
+      <h2>{{ t("对话音设置") }}</h2>
       <div class="item">
-        <span class="label">特效音量</span>
+        <span class="label">{{ t("对话音量") }}</span>
         <div class="control">
           <input
+            v-model.number="store.settings.audio.dialogue.volume"
             type="range"
-            v-model.number="sfxVolume"
             min="0"
             max="1"
             step="0.01"
-            :disabled="!sfxPlay"
+            :disabled="!store.settings.audio.dialogue.isPlay"
           />
-          <span class="value">{{ Math.round(sfxVolume * 100) }}%</span>
+          <span class="value">
+            {{ Math.round(store.settings.audio.dialogue.volume * 100) }}%
+          </span>
         </div>
       </div>
       <div class="item">
-        <span class="label">是否开启特效音</span>
+        <span class="label">{{ t("是否开启对话配音") }}</span>
         <div class="switch-group">
           <button
-            :class="{ active: sfxPlay }"
-            @click="changePlay('sfx', 'play', true)"
+            :class="{ active: store.settings.audio.dialogue.isPlay }"
+            @click="store.settings.audio.dialogue.isPlay = true"
           >
             ON
           </button>
           <button
-            :class="{ active: !sfxPlay }"
-            @click="changePlay('sfx', 'play', false)"
+            :class="{ active: !store.settings.audio.dialogue.isPlay }"
+            @click="store.settings.audio.dialogue.isPlay = false"
+          >
+            OFF
+          </button>
+        </div>
+      </div>
+      <div class="item">
+        <span class="label">{{ t("切换对话时切断语音") }}</span>
+        <div class="switch-group">
+          <button
+            :class="{ active: store.settings.audio.voiceCut }"
+            @click="store.settings.audio.voiceCut = true"
+          >
+            ON
+          </button>
+          <button
+            :class="{ active: !store.settings.audio.voiceCut }"
+            @click="store.settings.audio.voiceCut = false"
+          >
+            OFF
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>{{ t("效果音设置") }}</h2>
+      <div class="item">
+        <span class="label">{{ t("特效音量") }}</span>
+        <div class="control">
+          <input
+            v-model.number="store.settings.audio.sfx.volume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            :disabled="!store.settings.audio.sfx.isPlay"
+          />
+          <span class="value">
+            {{ Math.round(store.settings.audio.sfx.volume * 100) }}%
+          </span>
+        </div>
+      </div>
+      <div class="item">
+        <span class="label">{{ t("是否开启特效音") }}</span>
+        <div class="switch-group">
+          <button
+            :class="{ active: store.settings.audio.sfx.isPlay }"
+            @click="store.settings.audio.sfx.isPlay = true"
+          >
+            ON
+          </button>
+          <button
+            :class="{ active: !store.settings.audio.sfx.isPlay }"
+            @click="store.settings.audio.sfx.isPlay = false"
           >
             OFF
           </button>
@@ -215,9 +186,9 @@ const changePlay = (
 
 <style lang="scss" scoped>
 .CTContent {
-  --menu-bg: #1d4ed8;
-  --menu-bg2: #3b82f6;
-  --line: #bfdbfe;
+  --menu-bg: var(--vlg-theme, #1d4ed8);
+  --menu-bg2: var(--vlg-theme-bright, #3b82f6);
+  --line: var(--vlg-theme-line, #bfdbfe);
   --text: #0f172a;
   --text-muted: #475569;
   --accent: #8b5cf6;
